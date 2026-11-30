@@ -8,25 +8,31 @@ Max: menus, sign-in, joining servers and shader packs work; touch input is light
 
 ## Get the IPA
 
-Every nightly and Beta release attaches `Cinnabar-arm64-unsigned.ipa` beside the desktop
-downloads. For a build of your own branch, the iOS workflow builds
-`Cinnabar-<version>-unsigned.ipa` and attaches it to the run as `cinnabar-ios-unsigned`. Push a
+The Cinnamatica iOS workflow builds `Cinnamatica-<version>-unsigned.ipa` and attaches it
+to the run as `cinnamatica-ios-unsigned`, with the required game assets included. Push a
 branch named `ios/<anything>` to your fork of the repository (enable Actions on the fork first)
 or run the iOS workflow by hand, then download it with
-`gh run download <run id> -R <you>/cinnabar -n cinnabar-ios-unsigned`. On a Mac with Xcode 26, the iOS Rust target (`rustup target add aarch64-apple-ios`), Go and librsvg or
+`gh run download <run id> -R Ahwfr/cinnamatica -n cinnamatica-ios-unsigned`. On a Mac with Xcode 26, the iOS Rust target (`rustup target add aarch64-apple-ios`), Go and librsvg or
 ImageMagick, build it locally instead:
 
 ```sh
+make assets
 bash packaging/ios/build-ipa.sh
 ```
 
 The IPA lands in `target/ios/`. Pinned values (bundle id, deployment target, Xcode major) live in
 `packaging/ios/runtime.json`.
 
-## Add your assets
+## Included assets
 
-The IPA carries no Mojang-derived files. Compile the carriers on your own computer, then copy
-them and the vanilla resource pack into the IPA:
+GitHub Actions fetches the public sample pack pinned by `assets/vanilla-source.json`, verifies
+its archive hash and compiles the carriers from this source revision. Packaging copies only
+the compiled carriers and resource pack into the app before signing. It checks every bundled
+asset's size and SHA-256 in the final IPA before upload. `ASSETS-INCLUDED.json` accompanies the
+IPA as its inventory. Profiles, account tokens and worlds are never copied. No separate asset
+injection is needed for new workflow builds.
+
+For an older asset-free IPA, the manual repair helper remains available:
 
 ```sh
 make assets
@@ -44,9 +50,9 @@ Developer Mode**, restart when asked, and if iOS says the developer is untrusted
 **Settings > General > VPN & Device Management**.
 
 - [iloader](https://iloader.app/) works with iTunes from the Microsoft Store: connect the device
-  by USB, trust the computer, sign in, and choose **Import IPA** with the `-assets` IPA.
+  by USB, trust the computer, sign in, and choose **Import IPA** with the downloaded IPA.
 - [Sideloadly](https://sideloadly.io/) needs iTunes and iCloud from Apple's website instead of
-  their Microsoft Store versions; open the `-assets` IPA in it and sign in.
+  their Microsoft Store versions; open the downloaded IPA in it and sign in.
 
 iOS stops an app that passes its memory limit, about 3.3 GB on a 12 GB iPhone, and servers that
 send large resource packs can pass it while the world loads. The App ID's **Increased Memory
@@ -76,6 +82,6 @@ keyboard and mouse work only as far as winit's UIKit backend delivers their inpu
 ## Not supported
 
 - Local worlds and features requiring a second process. Cinnamatica personal mods now use the Pulley interpreter; arbitrary third-party mods and server Experiences are not verified on iOS.
-- Preparing assets on the device: inject them with `add-assets.py` before sideloading.
+- Preparing assets on the device: assets are prepared on the build host and bundled instead.
 - The crash monitor and native crash dumps; Rust panics still write crash folders.
 - Clipboard and opening links. Sign in with the device code on another device.

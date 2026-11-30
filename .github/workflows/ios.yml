@@ -2,8 +2,8 @@ name: Cinnamatica iOS
 
 # Builds the experimental arm64 iPhone/iPad IPA for iOS packaging changes, for `ios/*` branches
 # (so a fork branch yields an IPA without upstream access) and on demand. The artifact is
-# unsigned and carries no game assets: users inject their own compiled carriers with
-# packaging/ios/add-assets.py, and the sideloading tool signs the IPA with their Apple ID.
+# includes prepared assets from the hash-pinned sample pack. The sideloading tool signs
+# the IPA with the user's Apple ID; no local profiles or credentials enter the build.
 on:
   pull_request:
     paths:
@@ -72,6 +72,11 @@ jobs:
           xcrun --sdk iphoneos clang -fsyntax-only -fobjc-arc \
             -target arm64-apple-ios17.0 -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" \
             packaging/ios/client/document-picker.m
+      - name: Check asset packaging
+        timeout-minutes: 5
+        run: python3 -m unittest discover -s packaging/ios -p 'test_bundle_assets.py'
+      - name: Prepare the pinned game assets
+        run: cargo run --profile play --locked -p asset-compiler --bin assetc -- prepare --accept-eula --jobs 2
       - name: Build the IPA
         run: bash packaging/ios/build-ipa.sh
       - name: Save the fork build cache
@@ -85,6 +90,6 @@ jobs:
           name: cinnamatica-ios-unsigned
           path: |
             target/ios/*-unsigned.ipa
-            target/ios/ASSETS-REQUIRED.txt
+            target/ios/ASSETS-INCLUDED.json
           if-no-files-found: error
           retention-days: 7

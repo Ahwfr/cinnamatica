@@ -1,5 +1,7 @@
 # Cinnamatica 0.3.69
 
+- iOS Actions packages now include prepared game assets before signing. The build verifies every bundled asset's size and SHA-256 before uploading the IPA, with an accompanying asset inventory. No separate local asset-injection step is needed.
+
 - Add optional V3 Support mode using real inventory blocks and ordinary placement packets. Prefer intended schematic supports, otherwise inexpensive available materials. Confirm each stage with server block receipts. Keep supports needed by gravity/survival blocks; clean up only unchanged, confirmed, expendable supports with normal timed mining.
 - Keep V1/V2; always correct placement orientation, and keep nearby single-click assist enabled. Hold-to-place continues to follow the crosshair.
 - Remove redundant assisted repeat timing and repeated waits for an already-sent orientation. Rebase walking vectors during placement-facing changes so the server receives the same world-space walking direction.

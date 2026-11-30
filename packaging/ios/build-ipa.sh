@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds an unsigned arm64 iPhone/iPad IPA. iOS cannot spawn processes, so the Go core links into
-# the app as a static archive. The app ships the shared resources only: no prep kit (iOS runs no
-# helper executables) and no game assets; add-assets.py injects a user's own compiled carriers.
+# the app as a static archive. Prepare assets with `make assets` first: iOS cannot run a prep
+# kit. Only compiled carriers and the pinned resource pack are copied, never a user profile.
 #
 # Needs macOS with the Xcode major runtime.json pins (an /Applications/Xcode_<major>*.app is
 # selected when present), the aarch64-apple-ios Rust target, Go, zip and librsvg or ImageMagick.
@@ -99,6 +99,8 @@ build="$(xcrun vtool -show-build "$app/$executable" | awk '$1 == "platform" || $
 
 # The resource root mirrors .local/; see runtime.json's resource_dir for the names iOS forbids.
 stage_shared_resources "$app/$(pin resource_dir)"
+python3 "$here/bundle-assets.py" stage --local "$repo_root/.local" --app "$app" \
+    --manifest "$out/ASSETS-INCLUDED.json"
 
 sed -e "s|@EXECUTABLE@|$executable|g" -e "s|@BUNDLE_ID@|$(pin bundle_id)|g" \
     -e "s|@PRODUCT_NAME@|$product|g" -e "s|@VERSION@|$version|g" \
@@ -122,10 +124,5 @@ cp "$out/icons/icon-167.png" "$app/AppIcon83.5x83.5@2x~ipad.png"
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --strict "$app"
 (cd "$stage" && zip -q -r "$ipa" Payload)
-cat >"$out/ASSETS-REQUIRED.txt" <<'NOTICE'
-This CI IPA deliberately excludes the required game assets and is not ready to install.
-Add your own matching prepared assets using packaging/ios/add-assets.py before signing.
-For the maintainer's device test, use the separately prepared with-assets IPA.
-Do not upload profiles, account tokens or private game-asset caches to GitHub.
-NOTICE
+python3 "$here/bundle-assets.py" verify --ipa "$ipa" --manifest "$out/ASSETS-INCLUDED.json"
 echo "$ipa"
