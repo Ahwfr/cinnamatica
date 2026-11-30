@@ -232,9 +232,15 @@ pub(super) fn drive_mod(
             host.observe_scroll(mod_host::empty_scroll());
         }
     }
-    // Taps completed this frame reach their owners before frame callbacks read them.
+    // iOS presses arrive on finger-down. A suspended callback cannot accept them
+    // yet; keep the bounded activation until a fresh callback can receive it.
     for (owner, id) in presentation.take_mod_touch_taps() {
-        extension.hosts.queue_touch_press(owner, &id);
+        if cfg!(target_os = "ios") && absorbed {
+            continue;
+        }
+        if !extension.hosts.queue_touch_press(owner, &id) && cfg!(target_os = "ios") {
+            presentation.retry_mod_touch_tap(owner, id);
+        }
     }
     drawing_policy::bind(&mut extension.hosts, &gameplay);
     anchors::reconcile(&mut extension.hosts, &gameplay);

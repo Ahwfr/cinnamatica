@@ -76,3 +76,68 @@ fn taps_resolve_to_presented_owners_and_ids() {
     assert_eq!(presentation.take_mod_touch_taps(), [(2, "b".to_owned())]);
     assert!(presentation.take_mod_touch_taps().is_empty());
 }
+
+#[test]
+fn blocked_owner_keeps_activation_but_reload_cannot_receive_stale_presses() {
+    let mut presentation = crate::test_support::mini_engine_presentation();
+    let menu = button("menu", "Build");
+    presentation.set_mod_touch_buttons([(1, &menu)].into_iter());
+    presentation.complete_mod_touch_tap(touch::mod_button(0).unwrap());
+    let (owner, id) = presentation.take_mod_touch_taps().pop().unwrap();
+    assert!(presentation.retry_mod_touch_tap(owner, id));
+    assert_eq!(presentation.take_mod_touch_taps(), [(1, "menu".into())]);
+    presentation.set_mod_touch_buttons([(2, &menu)].into_iter());
+    assert!(!presentation.retry_mod_touch_tap(1, "menu".into()));
+    assert!(presentation.take_mod_touch_taps().is_empty());
+    for _ in 0..MAX_QUEUED_TOUCH_PRESSES {
+        assert!(presentation.retry_mod_touch_tap(2, "menu".into()));
+    }
+    assert!(!presentation.retry_mod_touch_tap(2, "menu".into()));
+}
+
+#[test]
+fn plain_mod_art_removes_pack_textures_from_idle_and_pressed_states() {
+    let mut layout: serde_json::Value = serde_json::from_slice(LAYOUT).unwrap();
+    plain_art(&mut layout);
+    fn no_texture(value: &serde_json::Value) {
+        match value {
+            serde_json::Value::Object(map) => {
+                assert!(!map.contains_key("texture"));
+                for value in map.values() {
+                    no_texture(value)
+                }
+            }
+            serde_json::Value::Array(values) => {
+                for value in values {
+                    no_texture(value)
+                }
+            }
+            _ => {}
+        }
+    }
+    for key in ["mod_button_idle", "mod_button_held"] {
+        no_texture(&layout[key]);
+    }
+    let state = &mut crate::test_support::mini_engine_presentation();
+    state.enable_touch_controls(true);
+    let control = button("layers", "Layers");
+    state.set_mod_touch_buttons([(1, &control)].into_iter());
+    // Build the same native catalog with the replacement art before painting it.
+    let controls = layout["screen"]["controls"].as_array_mut().unwrap();
+    append_nodes(controls, &[control]);
+    let bytes = serde_json::to_vec(&layout).unwrap();
+    let catalog = Catalog::from_files([
+        ("ui/_global_variables.json", &b"{}"[..]),
+        (
+            "ui/_ui_defs.json",
+            &br#"{"ui_defs":["ui/cinnabar_touch.json"]}"#[..],
+        ),
+        ("ui/cinnabar_touch.json", bytes.as_slice()),
+    ])
+    .unwrap()
+    .with_paint_transforms();
+    state.screens.touch.catalog = Some(Arc::new(catalog));
+    assert!(widest_text(state) >= "Layers".len());
+    state.hold_mod_touch_button(0);
+    assert!(widest_text(state) >= "Layers".len());
+}

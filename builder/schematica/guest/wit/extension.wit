@@ -1148,7 +1148,7 @@ interface touch {
     /// Committed after a successful callback; quarantine, unload and revocation remove them.
     set-buttons: func(buttons: list<button>) -> result<_, string>;
     /// IDs of this instance's buttons tapped since its previous frame callback, oldest first.
-    /// A tap completes when the finger lifts inside the button. Empty outside `frame`; a
+    /// iOS activates on finger-down; other platforms complete a tap on lift inside. Empty outside `frame`; a
     /// deferred frame keeps the taps for the next one.
     read-presses: func() -> result<list<string>, string>;
 }

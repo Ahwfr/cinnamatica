@@ -421,6 +421,9 @@ fn layout_catalog(
 ) -> Result<Catalog, json_ui::LoadError> {
     let mut layout: serde_json::Value =
         serde_json::from_slice(LAYOUT).expect("built-in touch layout parses");
+    if cfg!(target_os = "ios") {
+        mod_buttons::plain_art(&mut layout);
+    }
     mod_buttons::append_nodes(
         layout["screen"]["controls"]
             .as_array_mut()

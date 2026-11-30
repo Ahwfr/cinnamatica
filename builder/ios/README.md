@@ -14,6 +14,12 @@ position locking. Layer buttons start enabled. Choices save immediately; use the
 normal touch layout editor to move or resize the enabled buttons.
 
 Close responds in the native input handler without waiting for the interpreter.
+HUD actions activate once when a finger goes down; lifting or moving that finger
+does not activate them again. Presses waiting behind a suspended mod callback are
+retained within the existing bounded queue and rechecked against the current owner.
+The panel layout is retained between opens instead of reparsing it on each tap.
+Mod button backgrounds are procedural, so resource packs replacing jump-button
+textures do not replace or stretch the Build/Layer button art.
 While a repeat-enabled ghost is targeted, placement callbacks take priority over
 background tile maintenance; retained geometry stays visible between updates. This
 does not increase the server tick rate or bypass inventory confirmations. The

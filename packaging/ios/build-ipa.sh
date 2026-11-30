@@ -122,4 +122,10 @@ cp "$out/icons/icon-167.png" "$app/AppIcon83.5x83.5@2x~ipad.png"
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --strict "$app"
 (cd "$stage" && zip -q -r "$ipa" Payload)
+cat >"$out/ASSETS-REQUIRED.txt" <<'NOTICE'
+This CI IPA deliberately excludes the required game assets and is not ready to install.
+Add your own matching prepared assets using packaging/ios/add-assets.py before signing.
+For the maintainer's device test, use the separately prepared with-assets IPA.
+Do not upload profiles, account tokens or private game-asset caches to GitHub.
+NOTICE
 echo "$ipa"

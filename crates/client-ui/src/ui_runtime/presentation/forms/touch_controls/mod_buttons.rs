@@ -79,6 +79,27 @@ pub(super) fn label_binding(slot: usize) -> String {
     format!("#touch_{SLOT_PREFIX}{slot}_label")
 }
 
+/// iOS mod controls use geometry rather than gameplay textures that packs may
+/// replace with icons of unrelated dimensions (notably jump_pressed).
+pub(super) fn plain_art(layout: &mut serde_json::Value) {
+    let fill = |color: [f32; 4], size: serde_json::Value, offset: [f32; 2]| {
+        serde_json::json!({
+            "type":"custom", "renderer":"cinnabar_rounded_rectangle", "radius":1,
+            "size":size,"offset":offset,"anchor_from":"top_left","anchor_to":"top_left","color":color
+        })
+    };
+    for (key, color, offset) in [
+        ("mod_button_idle", [0.24, 0.27, 0.33, 0.94], 0.),
+        ("mod_button_held", [0.13, 0.16, 0.21, 0.98], 1.),
+    ] {
+        layout[key] = serde_json::json!({"type":"panel","size":["100%","100%"],"controls":[
+            {"edge":fill([0.05,0.07,0.10,1.],serde_json::json!(["100%","100%"]),[0.,0.])},
+            {"face":fill(color,serde_json::json!(["100% - 2px","100% - 3px"]),[1.,1.+offset])},
+            {"label@cinnabar_touch.mod_button_label":{"offset":[0,offset],"$content_color":[1,1,1]}}
+        ]});
+    }
+}
+
 impl TouchControls {
     /// Installs a new button set with each button's owner token. A change of any slot's owner
     /// or id advances the epoch; only a change of the buttons themselves rebuilds the layout.
@@ -116,6 +137,23 @@ impl TouchControls {
 }
 
 impl UiPresentationRuntime {
+    /// Retains an activation that its owner could not yet read. Revalidate identity
+    /// so a reload or changed layout cannot redirect it to a different control.
+    pub fn retry_mod_touch_tap(&mut self, owner: u64, id: String) -> bool {
+        let state = &mut self.screens.touch;
+        if state.mod_taps.len() >= MAX_QUEUED_TOUCH_PRESSES
+            || !state
+                .mod_owners
+                .iter()
+                .zip(&state.mod_buttons)
+                .any(|(&current, button)| current == owner && button.id == id)
+        {
+            return false;
+        }
+        state.mod_taps.push((owner, id));
+        true
+    }
+
     /// Presents mod buttons in load order. While the layout editor is open its controls stay
     /// fixed, and the latest set is installed when it closes.
     /// Each button carries its owning instance's token, which its taps report.

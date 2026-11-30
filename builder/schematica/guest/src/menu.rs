@@ -7,12 +7,25 @@ use std::cell::RefCell;
 thread_local! {
     /// The binding values the panel last accepted, so a refresh sends only what changed.
     static SENT: RefCell<Map<String, Value>> = RefCell::new(Map::new());
+    #[cfg(feature = "ios-touch")]
+    static PREPARED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Sets the window's layout and its current values; false when the host refused them.
 pub fn prepare(viewer: &Viewer) -> bool {
-    SENT.with(|sent| sent.borrow_mut().clear());
-    let result = panel::set_content(crate::browser::LAYOUT).and_then(|()| update(viewer));
+    #[cfg(not(feature = "ios-touch"))]
+    let install = true;
+    #[cfg(feature = "ios-touch")]
+    let install = !PREPARED.get();
+    let result = (|| {
+        if install {
+            SENT.with(|sent| sent.borrow_mut().clear());
+            panel::set_content(crate::browser::LAYOUT)?;
+            #[cfg(feature = "ios-touch")]
+            PREPARED.set(true);
+        }
+        update(viewer)
+    })();
     if let Err(e) = result {
         label(&format!("Cinnamatica panel: {e}"));
         return false;

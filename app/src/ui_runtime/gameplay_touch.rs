@@ -33,7 +33,7 @@ struct TouchFrame {
     lifted: Vec<TouchContact>,
     /// Controls a finger newly captured, even if it lifted again in the same frame.
     pressed: Vec<u16>,
-    /// Mod buttons whose finger lifted inside them, in completion order.
+    /// Mod button activations, in arrival order. iOS activates on finger-down.
     mod_taps: Vec<u16>,
     /// Fingers cancelled this frame, whose ids may already carry a new press.
     cancelled: Vec<u64>,
@@ -47,8 +47,8 @@ fn utility_choice(hit_id: u16) -> bool {
     )
 }
 
-/// Mod buttons, like dropdown choices, hold their finger for pressed art and complete on release;
-/// they never reach the gameplay router.
+/// Legacy release controls; iOS mod activations are routed separately on down.
+/// Mod contacts remain captured for pressed art and never reach gameplay.
 fn completes_on_release(hit_id: u16) -> bool {
     utility_choice(hit_id) || touch::mod_button_slot(hit_id).is_some()
 }
@@ -73,6 +73,15 @@ fn apply_touch_events(
     events: impl IntoIterator<Item = (u64, TouchPhase, [f32; 2])>,
     region: impl Fn([f32; 2]) -> Option<TouchControlRegion>,
 ) -> Result<TouchFrame, u16> {
+    apply_touch_events_with_policy(state, events, region, cfg!(target_os = "ios"))
+}
+
+fn apply_touch_events_with_policy(
+    state: &mut TouchControlState,
+    events: impl IntoIterator<Item = (u64, TouchPhase, [f32; 2])>,
+    region: impl Fn([f32; 2]) -> Option<TouchControlRegion>,
+    mod_on_press: bool,
+) -> Result<TouchFrame, u16> {
     let mut frame = TouchFrame::default();
     for (id, phase, position) in events {
         match phase {
@@ -92,9 +101,14 @@ fn apply_touch_events(
                 }
                 if state.begin(id, position, 0, region)
                     && let Some(region) = region
-                    && !completes_on_release(region.hit_id)
                 {
-                    frame.pressed.push(region.hit_id);
+                    if touch::mod_button_slot(region.hit_id).is_some() {
+                        if mod_on_press {
+                            frame.mod_taps.push(region.hit_id);
+                        }
+                    } else if !completes_on_release(region.hit_id) {
+                        frame.pressed.push(region.hit_id);
+                    }
                 }
             }
             TouchPhase::Moved => {
@@ -113,7 +127,7 @@ fn apply_touch_events(
                         .hit_id
                         .filter(|id| touch::mod_button_slot(*id).is_some())
                     {
-                        if region(position).map(|hit| hit.hit_id) == Some(hit_id) {
+                        if !mod_on_press && region(position).map(|hit| hit.hit_id) == Some(hit_id) {
                             frame.mod_taps.push(hit_id);
                         }
                         continue;
@@ -366,6 +380,56 @@ mod tests {
     use super::*;
     use semantic_input::TouchBounds;
 
+    #[test]
+    fn ios_mod_buttons_fire_once_on_down_and_never_leak_into_gameplay() {
+        let button = touch::mod_button(0).unwrap();
+        let region = |_| {
+            Some(TouchControlRegion {
+                hit_id: button,
+                bounds: TouchBounds {
+                    min: [0.; 2],
+                    max: [1.; 2],
+                },
+            })
+        };
+        let mut state = TouchControlState::default();
+        let down = apply_touch_events_with_policy(
+            &mut state,
+            [(1, TouchPhase::Started, [0.5; 2])],
+            region,
+            true,
+        )
+        .unwrap();
+        assert_eq!(down.mod_taps, [button]);
+        assert!(down.pressed.is_empty() && down.lifted.is_empty());
+        let up = apply_touch_events_with_policy(
+            &mut state,
+            [
+                (1, TouchPhase::Moved, [0.7; 2]),
+                (1, TouchPhase::Ended, [0.7; 2]),
+            ],
+            region,
+            true,
+        )
+        .unwrap();
+        assert!(up.mod_taps.is_empty() && up.pressed.is_empty() && up.lifted.is_empty());
+        let rapid = apply_touch_events_with_policy(
+            &mut state,
+            [
+                (1, TouchPhase::Started, [0.5; 2]),
+                (1, TouchPhase::Ended, [0.5; 2]),
+                (1, TouchPhase::Started, [0.5; 2]),
+                (1, TouchPhase::Canceled, [0.5; 2]),
+            ],
+            region,
+            true,
+        )
+        .unwrap();
+        assert_eq!(rapid.mod_taps, [button, button]);
+        assert!(rapid.pressed.is_empty() && rapid.lifted.is_empty());
+        assert!(state.sample().is_empty());
+    }
+
     fn stick(_: [f32; 2]) -> Option<TouchControlRegion> {
         Some(TouchControlRegion {
             hit_id: touch::JOYSTICK,
@@ -590,6 +654,7 @@ mod tests {
     /// A mod button completes on release inside it without interrupting other fingers, and
     /// never becomes a gameplay press.
     #[test]
+    #[cfg(not(target_os = "ios"))]
     fn mod_buttons_tap_on_release_inside_and_keep_other_fingers() {
         let button = touch::mod_button(0).unwrap();
         let controls = |position: [f32; 2]| {
