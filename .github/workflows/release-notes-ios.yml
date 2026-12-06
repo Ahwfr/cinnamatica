@@ -1,0 +1,39 @@
+name: Add iOS release notes
+
+# One-off: adds the iOS note and the known limits to the 0.3.69 release notes.
+on:
+  push:
+    branches:
+      - release-notes/**
+
+permissions:
+  contents: write
+
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add the iOS note
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: cinnamatica-v0.3.69
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --json body --jq .body > old.md
+          python3 - <<'PY'
+          s = open('old.md', encoding='utf-8').read().replace('\r\n', '\n')
+          assert 'iOS (experimental)' not in s, 'already has an iOS note'
+          lines = s.split('\n')
+          i = next(k for k, l in enumerate(lines) if l.startswith('> **Android (experimental):**'))
+          lines[i] = lines[i].rstrip() + ' **Known limit, from Cinnabar:** sometimes you cannot join worlds or servers.'
+          ios = [
+            '',
+            '> [!NOTE]',
+            '> **iOS (experimental):** `Cinnamatica-0.3.69-ios-unsigned.ipa` is unsigned. Install it by **sideloading** (a sideloading tool signs it with your own Apple ID and puts it on your device) or on a **jailbroken** device; jailbreak installs have **not been tested**. It cannot be on the App Store or TestFlight, because that needs a paid Apple Developer account at $100 a year. **Known limits, from Cinnabar:** local worlds cannot be created on iOS, and sometimes you cannot join worlds or servers.',
+          ]
+          lines[i + 1:i + 1] = ios
+          open('new.md', 'w', encoding='utf-8').write('\n'.join(lines))
+          PY
+          diff old.md new.md || true
+          gh release edit "$TAG" --notes-file new.md
