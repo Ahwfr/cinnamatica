@@ -1,0 +1,30 @@
+name: Trim release notes
+
+# One-off: cuts the 0.3.69 release notes down to the 0.3.69 section only.
+on:
+  push:
+    branches:
+      - release-notes/**
+
+permissions:
+  contents: write
+
+jobs:
+  trim:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Keep only the 0.3.69 section
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: cinnamatica-v0.3.69
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --json body --jq .body > old.md
+          python3 - <<'PY'
+          s = open('old.md', encoding='utf-8').read()
+          i = s.index('# Cinnamatica 0.3.68')
+          open('new.md', 'w', encoding='utf-8').write(s[:i].rstrip() + '\n')
+          PY
+          wc -c old.md new.md
+          gh release edit "$TAG" --notes-file new.md
