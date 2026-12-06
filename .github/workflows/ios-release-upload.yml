@@ -1,0 +1,43 @@
+name: iOS release upload
+
+# One-off: attaches the unsigned iOS IPA built by the iOS workflow (run 46502337303, commit 056981f)
+# to the existing 0.3.69 release. It downloads that run's artifact, so nothing is rebuilt.
+on:
+  push:
+    branches:
+      - ios-publish/**
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: cinnamatica-ios-unsigned
+          run-id: 46502337303
+          github-token: ${{ github.token }}
+          path: ipa
+      - name: Add the IPA to the existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: cinnamatica-v0.3.69
+          ASSET: Cinnamatica-0.3.69-ios-unsigned.ipa
+        run: |
+          set -euo pipefail
+          ls -la ipa
+          test "$(ls ipa/*.ipa | wc -l)" = 1
+          cp ipa/*.ipa "$ASSET"
+          sha=$(sha256sum "$ASSET" | cut -d' ' -f1)
+          echo "sha256 $sha"
+          gh release upload "$TAG" "$ASSET" --clobber
+          mkdir sums
+          gh release download "$TAG" -p SHA256SUMS.txt -D sums
+          grep -v "  $ASSET\$" sums/SHA256SUMS.txt > SHA256SUMS.txt || true
+          echo "$sha  $ASSET" >> SHA256SUMS.txt
+          gh release upload "$TAG" SHA256SUMS.txt --clobber
+          gh release view "$TAG" --json assets --jq '.assets[].name'
