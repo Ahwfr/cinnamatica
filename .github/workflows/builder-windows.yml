@@ -1,6 +1,11 @@
 name: Cinnamatica Windows
 
 on:
+  workflow_call:
+    inputs:
+      headless_test:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       headless_test:
@@ -139,6 +144,13 @@ jobs:
         if: env.HEADLESS_TEST != 'true'
         shell: pwsh
         run: ./builder/Publish-BuilderRelease.ps1 -PackageDirectory builder-artifact
+      - name: Smoke-test the packaged schematic launcher
+        if: env.HEADLESS_TEST != 'true'
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP 'cinnamatica-release-demo.scb'
+          $demo = Start-Process -FilePath '.\builder-artifact\Cinnamatica.exe' -ArgumentList @('demo', ('"' + $output + '"')) -NoNewWindow -Wait -PassThru
+          if ($demo.ExitCode -ne 0 -or !(Test-Path -LiteralPath $output -PathType Leaf)) { throw 'Cinnamatica demo smoke test failed.' }
       - name: Build the installer from the same staged files
         if: env.HEADLESS_TEST != 'true'
         shell: pwsh

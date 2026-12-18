@@ -26,10 +26,11 @@ pub const REPOSITORY_URL: &str = repository_url!();
 pub const DISCORD_INVITE_URL: &str = "https://discord.gg/MeEz7BEHcM";
 
 /// The packaged client version from the workspace manifest.
-pub const PRODUCT_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const PRODUCT_VERSION: &str = env!("CINNAMATICA_PRODUCT_VERSION");
 
 /// The `User-Agent` for every HTTP client this product runs, so services can attribute traffic to a release.
-pub const PRODUCT_USER_AGENT: &str = concat!(product_name!(), "/", env!("CARGO_PKG_VERSION"));
+pub const PRODUCT_USER_AGENT: &str =
+    concat!(product_name!(), "/", env!("CINNAMATICA_PRODUCT_VERSION"));
 
 /// Whether touch is this platform's primary input: Android and iOS show the on-screen gameplay
 /// controls and start menus in touch mode. A hardware keyboard, mouse or controller still works.

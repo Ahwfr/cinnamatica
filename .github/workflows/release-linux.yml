@@ -1,0 +1,98 @@
+name: Cinnamatica Linux release artifacts
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  appimage:
+    if: github.repository == 'Ahwfr/cinnamatica'
+    # The oldest supported runner sets the glibc floor for the AppImage (2.35).
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    env:
+      # Runs AppImages without FUSE.
+      APPIMAGE_EXTRACT_AND_RUN: 1
+      APPIMAGETOOL_URL: https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+      APPIMAGETOOL_SHA256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+      APPIMAGE_RUNTIME_URL: https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+      APPIMAGE_RUNTIME_SHA256: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+      CINNABAR_BUILD_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache-dependency-path: |
+            go.work.sum
+            core/go.sum
+            tools/localserver/go.sum
+      - name: Cache Rust dependencies and build state
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git
+            target/release/.fingerprint
+            target/release/build
+            target/release/deps
+            target/builder-importer
+          key: builder-linux-v1-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'builder/schematica/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            builder-linux-v1-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'builder/schematica/Cargo.lock') }}-
+            builder-linux-v1-
+      - name: Install build and packaging dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes pkg-config libwayland-dev libffi-dev libxkbcommon-dev libasound2-dev libudev-dev fakeroot librsvg2-bin
+          fetch() {
+            curl --fail --location --silent --show-error --output "$1" "$2"
+            echo "$3  $1" | sha256sum --check --strict
+          }
+          fetch "$RUNNER_TEMP/appimagetool" "$APPIMAGETOOL_URL" "$APPIMAGETOOL_SHA256"
+          fetch "$RUNNER_TEMP/appimage-runtime" "$APPIMAGE_RUNTIME_URL" "$APPIMAGE_RUNTIME_SHA256"
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
+          echo "APPIMAGE_RUNTIME=$RUNNER_TEMP/appimage-runtime" >> "$GITHUB_ENV"
+      - name: Build the runtime binaries
+        run: make package-binaries
+      - name: Build the schematic importer and guest
+        run: builder/linux/build-builder.sh --importer-only
+      - name: Package the AppImage
+        id: package
+        run: |
+          image="$(builder/linux/build-appimage.sh "$RUNNER_TEMP/dist" | tail -n 1)"
+          version="$(cat "$RUNNER_TEMP/dist/Cinnamatica.AppDir/App/builder-version.txt")"
+          (cd "$(dirname "$image")" && sha256sum "$(basename "$image")" > SHA256SUMS-linux.txt)
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build and inspect the Debian package
+        id: deb
+        run: |
+          deb="$(builder/linux/build-deb.sh "$RUNNER_TEMP/dist" | tail -n 1)"
+          test "$(dpkg-deb -f "$deb" Package)" = cinnamatica
+          test "$(dpkg-deb -f "$deb" Version)" = "${{ steps.package.outputs.version }}"
+          (cd "$(dirname "$deb")" && sha256sum "$(basename "$deb")" > SHA256SUMS-deb.txt)
+          echo "package=$deb" >> "$GITHUB_OUTPUT"
+      - name: Smoke-test the packaged launcher
+        run: |
+          appdir="$RUNNER_TEMP/dist/Cinnamatica.AppDir"
+          ldd "$appdir/App/bin/cinnabar" | (! grep 'not found')
+          "$appdir/Cinnamatica" demo "$RUNNER_TEMP/demo.scb"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cinnamatica-linux-x86_64
+          path: |
+            ${{ steps.package.outputs.image }}
+            ${{ steps.deb.outputs.package }}
+            ${{ runner.temp }}/dist/SHA256SUMS-deb.txt
+            ${{ runner.temp }}/dist/SHA256SUMS-linux.txt
+          if-no-files-found: error
+          retention-days: 14

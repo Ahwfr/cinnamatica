@@ -4,6 +4,24 @@ name: Android
 # demand, so the Android target keeps compiling. The APK is signed with a throwaway key per run;
 # installing a later build means uninstalling first.
 on:
+  workflow_call:
+    outputs:
+      signed:
+        description: The Android package was signed with a verified release certificate.
+        value: ${{ jobs.apk.outputs.signed }}
+    inputs:
+      release_build:
+        type: boolean
+        default: false
+    secrets:
+      CINNABAR_ANDROID_KEYSTORE_BASE64:
+        required: false
+      CINNABAR_ANDROID_KEY_ALIAS:
+        required: false
+      CINNABAR_ANDROID_STORE_PASSWORD:
+        required: false
+      CINNABAR_ANDROID_KEY_PASSWORD:
+        required: false
   pull_request:
     paths:
       - packaging/android/**
@@ -24,6 +42,8 @@ permissions:
 jobs:
   apk:
     name: Build arm64 APK
+    outputs:
+      signed: ${{ steps.release_apk.outputs.signed }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -34,9 +54,10 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@1.99.0
-        with:
-          targets: aarch64-linux-android
+      - name: Install the pinned Rust toolchain and Android target
+        run: |
+          rustup toolchain install
+          rustup target add aarch64-linux-android
       - uses: actions/setup-go@v6
         with:
           go-version: 'stable'
@@ -57,11 +78,70 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends librsvg2-bin cmake ninja-build gcc-aarch64-linux-gnu g++-aarch64-linux-gnu
-      - name: Build the APK
+      - name: Build the test APK
+        if: inputs.release_build != true
         run: bash packaging/android/build-apk.sh
+      - name: Build and validate the release APK
+        if: inputs.release_build == true
+        id: release_apk
+        env:
+          CINNABAR_ANDROID_KEYSTORE_BASE64: ${{ secrets.CINNABAR_ANDROID_KEYSTORE_BASE64 }}
+          CINNABAR_ANDROID_KEY_ALIAS: ${{ secrets.CINNABAR_ANDROID_KEY_ALIAS }}
+          CINNABAR_ANDROID_STORE_PASSWORD: ${{ secrets.CINNABAR_ANDROID_STORE_PASSWORD }}
+          CINNABAR_ANDROID_KEY_PASSWORD: ${{ secrets.CINNABAR_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          previous=82010735612cdc7c024a9e303459e741d6ffc8588a28f63360db1e8b33a7166b
+          replacement=8357f2ef543498f660e4a8df53490fe1b195a040fe960219ddb27d79e41259bb
+          umask 077
+          keystore="$(mktemp "$RUNNER_TEMP/cinnamatica.XXXXXX.keystore")"
+          trap 'rm -f "$keystore"' EXIT
+          if [[ -z "$CINNABAR_ANDROID_KEYSTORE_BASE64" || -z "$CINNABAR_ANDROID_KEY_ALIAS" || -z "$CINNABAR_ANDROID_STORE_PASSWORD" || -z "$CINNABAR_ANDROID_KEY_PASSWORD" ]]; then
+            echo "::warning::The original Android release signing secrets are not configured; building an unsigned APK for later signing."
+            CINNABAR_ANDROID_UNSIGNED_ONLY=1 bash packaging/android/build-apk.sh
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          printf '%s' "$CINNABAR_ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          fingerprint="$(keytool -exportcert -keystore "$keystore" -alias "$CINNABAR_ANDROID_KEY_ALIAS" -storepass:env CINNABAR_ANDROID_STORE_PASSWORD | sha256sum | cut -d' ' -f1)"
+          if [[ "$fingerprint" != "$previous" && "$fingerprint" != "$replacement" ]]; then
+            echo "::error::Unrecognized Android signing certificate. Refusing to publish."
+            exit 1
+          fi
+          export CINNABAR_ANDROID_KEYSTORE="$keystore"
+          bash packaging/android/build-apk.sh
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("builder/schematica/Cargo.toml","rb"))["workspace"]["package"]["version"])')"
+          tools="$(python3 -c 'import json; print(json.load(open("packaging/android/runtime.json"))["build_tools"])')"
+          apk="target/android/Cinnamatica-$version-arm64-v8a.apk"
+          cert="$("$ANDROID_HOME/build-tools/$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          [[ "$cert" = "$fingerprint" ]]
+          printf '%s\n' "$cert" > target/android/android-certificate-sha256.txt
+          "$ANDROID_HOME/build-tools/$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/cinnamatica-apk-badging.txt"
+          grep -F "package: name='app.cinnamatica.client' versionCode='4000000' versionName='$version'" "$RUNNER_TEMP/cinnamatica-apk-badging.txt"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
+        if: inputs.release_build != true
         with:
           name: cinnabar-android-arm64
           path: target/android/*-arm64-v8a.apk
           if-no-files-found: error
           retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: inputs.release_build == true && steps.release_apk.outputs.signed == 'true'
+        with:
+          name: cinnamatica-android-arm64
+          path: |
+            target/android/Cinnamatica-*-arm64-v8a.apk
+            target/android/android-certificate-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: inputs.release_build == true && steps.release_apk.outputs.signed == 'false'
+        with:
+          name: cinnamatica-android-signing-required
+          path: target/android/aligned.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Report any remaining signing work
+        if: inputs.release_build == true && steps.release_apk.outputs.signed == 'false'
+        run: echo "::notice::The Android build succeeded. The Android APK must be signed before public upload."

@@ -1,7 +1,7 @@
 # Cinnamatica for Android
 
-An experimental Android build is published: `Cinnamatica-0.3.69-arm64-v8a.apk` is attached to the
-[0.3.69 release](https://github.com/Ahwfr/cinnamatica/releases/tag/cinnamatica-v0.3.69).
+An experimental Android build is published: `Cinnamatica-4.0.0-arm64-v8a.apk` is attached to the
+[4.0.0 release](https://github.com/Ahwfr/cinnamatica/releases/tag/cinnamatica-v4.0.0).
 
 ## Installing
 

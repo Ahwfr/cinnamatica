@@ -1,0 +1,157 @@
+name: Cinnamatica 4.0.0 release
+
+on:
+  push:
+    branches:
+      - release/cinnamatica-4.0.0
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: cinnamatica-release-4.0.0
+  cancel-in-progress: false
+
+jobs:
+  verify-source:
+    if: github.repository == 'Ahwfr/cinnamatica' && github.ref == 'refs/heads/release/cinnamatica-4.0.0'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate release version and notes
+        run: |
+          test "$(python3 -c 'import tomllib; print(tomllib.load(open("builder/schematica/Cargo.toml","rb"))["workspace"]["package"]["version"])')" = 4.0.0
+          test "$(head -n 1 builder/RELEASE-NOTES.md)" = '# Cinnamatica 4.0.0'
+  android:
+    needs: verify-source
+    permissions:
+      contents: read
+    uses: ./.github/workflows/android.yml
+    with:
+      release_build: true
+    secrets:
+      CINNABAR_ANDROID_KEYSTORE_BASE64: ${{ secrets.CINNABAR_ANDROID_KEYSTORE_BASE64 }}
+      CINNABAR_ANDROID_KEY_ALIAS: ${{ secrets.CINNABAR_ANDROID_KEY_ALIAS }}
+      CINNABAR_ANDROID_STORE_PASSWORD: ${{ secrets.CINNABAR_ANDROID_STORE_PASSWORD }}
+      CINNABAR_ANDROID_KEY_PASSWORD: ${{ secrets.CINNABAR_ANDROID_KEY_PASSWORD }}
+  windows:
+    needs: verify-source
+    permissions:
+      contents: read
+    uses: ./.github/workflows/builder-windows.yml
+  linux:
+    needs: verify-source
+    permissions:
+      contents: read
+    uses: ./.github/workflows/release-linux.yml
+  ios:
+    needs: verify-source
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ios.yml
+  stage:
+    name: Verify and stage all four platform builds
+    needs: [android, windows, linux, ios]
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    env:
+      RELEASE_VERSION: 4.0.0
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: cinnamatica-*
+          path: artifacts
+      - name: Verify and assemble release files
+        env:
+          ANDROID_SIGNED: ${{ needs.android.outputs.signed }}
+        run: |
+          set -euo pipefail
+          flags=()
+          if [[ "$ANDROID_SIGNED" != true ]]; then flags+=(--allow-unsigned-android); fi
+          python3 .github/scripts/verify-cinnamatica-release.py artifacts dist "$RELEASE_VERSION" "${flags[@]}"
+          git archive --format=zip --output=dist/Cinnamatica-Source.zip "$GITHUB_SHA"
+          cp builder/RELEASE-NOTES.md dist/RELEASE-NOTES.md
+          cp builder/PORTABLE-README.md dist/README.md
+          cp builder/UPDATE.md dist/UPDATE.md
+          printf 'Built from commit %s in GitHub Actions run %s.\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" > dist/BUILD-REVISION.txt
+          (cd dist; sha256sum -- *) > SHA256SUMS.txt
+          mv SHA256SUMS.txt dist/
+          (cd dist; sha256sum -c SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cinnamatica-staged-4.0.0
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+  publish:
+    name: Publish the verified release
+    needs: [android, stage]
+    if: needs.android.outputs.signed == 'true'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_VERSION: 4.0.0
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: cinnamatica-staged-4.0.0
+          path: dist
+      - name: Verify the staged release
+        run: |
+          (cd dist; sha256sum -c SHA256SUMS.txt)
+          test -f "dist/Cinnamatica-$RELEASE_VERSION-arm64-v8a.apk"
+          test ! -f "dist/Cinnamatica-$RELEASE_VERSION-arm64-v8a-unsigned.apk"
+      - name: Create and verify a draft, then publish
+        run: |
+          set -euo pipefail
+          tag="cinnamatica-v$RELEASE_VERSION"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release or draft $tag already exists; refusing to overwrite."
+            exit 1
+          fi
+          existing_tag="$(git ls-remote --tags origin "refs/tags/$tag")"
+          test -z "$existing_tag"
+          gh release create "$tag" dist/* --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Cinnamatica v$RELEASE_VERSION" \
+            --notes-file builder/RELEASE-NOTES.md --draft
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,targetCommitish,assets > release.json
+          export RELEASE_SHA="$GITHUB_SHA"
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          import subprocess
+
+          files = {f.name: f for f in Path('dist').iterdir()}
+          digests = {}
+          for name, path in files.items():
+              with path.open('rb') as f:
+                  digests[name] = 'sha256:' + hashlib.file_digest(f, 'sha256').hexdigest()
+          release = json.loads(Path('release.json').read_bytes())
+          assert release['isDraft'] is True and release['targetCommitish'] == os.environ['RELEASE_SHA'], release
+          assert {a['name'] for a in release['assets']} == set(files)
+          assert all(a['size'] == files[a['name']].stat().st_size for a in release['assets'])
+          # The REST response includes the server-computed digest when available.
+          assets = json.loads(subprocess.check_output([
+              'gh', 'api', f'repos/{os.environ["GITHUB_REPOSITORY"]}/releases', '--paginate', '--slurp']))
+          matching = [r for page in assets for r in page if r['tag_name'] == 'cinnamatica-v' + os.environ['RELEASE_VERSION']]
+          assert len(matching) == 1 and matching[0]['draft'] is True
+          for asset in matching[0]['assets']:
+              if asset.get('digest'):
+                  assert asset['digest'] == digests[asset['name']], asset['name']
+          PY
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,url,tagName \
+            -q 'select(.isDraft == false) | .url' | grep '^https://github.com/'

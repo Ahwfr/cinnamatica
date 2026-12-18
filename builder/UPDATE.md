@@ -1,3 +1,7 @@
+# Cinnamatica 4.0.0 update
+
+Install the platform package as a whole; do not mix binaries from different versions. On Android, a matching signing certificate lets Android update in place. If this release uses a replacement certificate, back up your local worlds and other app data before uninstalling 0.3.69 and installing the new APK; uninstalling can delete local data. On iOS, add matching Minecraft 1.26.70 assets and sign the resulting IPA with the same sideloading identity before installing. Back up local worlds before updating. The Linux and Windows packages ship the launcher and setup kit, not Minecraft assets.
+
 # Cinnamatica 0.3.69 update
 
 Update the native runtime, asset compiler, importer and guest together. Keep the companion App folder. Original schematic inputs, profile, worlds and saved placement indices are preserved; this update does not edit an existing schematic library. The categorized test sets (Working, Known issues, Unverified fixes) are separate exports in the source tree, not automatic library changes. Superseded files are archived. A Windows installer (per-user, Start menu entry and optional Desktop shortcut, one stable app identity so a taskbar pin keeps working across updates) and the portable ZIP are both published for this version; the installer is not code-signed, so Windows may show a publisher prompt. Uninstalling never deletes worlds, schematics or the profile.

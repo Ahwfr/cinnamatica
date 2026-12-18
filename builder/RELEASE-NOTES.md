@@ -1,3 +1,13 @@
+# Cinnamatica 4.0.0
+
+- Sync the Cinnabar runtime while preserving Cinnamatica's schematic tools, holograms, and platform packaging. This version targets Minecraft Bedrock 1.26.70 (protocol 2259).
+- iOS adds experimental flat worlds, offline play, and optional Xbox Friends multiplayer after sign-in, including friends on another network. The world stays private unless multiplayer is enabled.
+- iOS requires an arm64 device on iOS 17 or later. The public IPA is unsigned and excludes Minecraft assets. [Prepare matching assets and sideload the IPA](https://github.com/Ahwfr/cinnamatica/blob/cinnamatica-v4.0.0/docs/ios.md#add-your-assets). No JIT is required. Direct-IP LAN joins, existing-world imports, and vanilla terrain are not supported in this preview.
+- Android ships an arm64 APK. If Android reports a signing conflict with 0.3.69, back up local saves before removing the old build; a replacement signing key requires a fresh install. The Windows x64 installer and portable ZIP, and the Linux x86_64 AppImage and amd64 Debian package, are built from the same release revision.
+- Use the accompanying SHA-256 checksums to verify your download.
+
+## Previous release notes
+
 # Cinnamatica 0.3.69
 
 - Add optional V3 Support mode using real inventory blocks and ordinary placement packets. Prefer intended schematic supports, otherwise inexpensive available materials. Confirm each stage with server block receipts. Keep supports needed by gravity/survival blocks; clean up only unchanged, confirmed, expendable supports with normal timed mining.

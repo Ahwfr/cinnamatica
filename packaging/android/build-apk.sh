@@ -111,6 +111,12 @@ source "$here/resources.sh"
 link_apk_resources "$out/AndroidManifest.xml" "$stage/assets" "$out"
 append_apk_code "$stage" "$out/unsigned.apk"
 "$build_tools/zipalign" -P 16 -f 4 "$out/unsigned.apk" "$out/aligned.apk"
+# A release whose original signing key is unavailable may retain an aligned
+# unsigned artifact for later signing, but it must never use the test key.
+if [[ "${CINNABAR_ANDROID_UNSIGNED_ONLY:-0}" == 1 ]]; then
+    echo "$out/aligned.apk"
+    exit 0
+fi
 
 keystore="${CINNABAR_ANDROID_KEYSTORE:-$out/test.keystore}"
 key_alias="${CINNABAR_ANDROID_KEY_ALIAS:-cinnabar-test}"

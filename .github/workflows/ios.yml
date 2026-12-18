@@ -5,6 +5,7 @@ name: Cinnamatica iOS
 # unsigned and carries no game assets: users inject their own compiled carriers with
 # packaging/ios/add-assets.py, and the sideloading tool signs the IPA with their Apple ID.
 on:
+  workflow_call:
   pull_request:
     paths:
       - packaging/ios/**
@@ -79,7 +80,7 @@ jobs:
           echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
       - name: Exercise offline world join and persistence on the build host
         working-directory: core
-        run: go test -mod=readonly -timeout=90s ./localworld/embedded
+        run: go test -mod=readonly -timeout=90s ./localworld/... ./proxy ./cmd/bedrock-core -run "Test(CreateJoinSaveReopen|MultiplayerLoopback|EmbeddedAdmission|AuthenticatedFriendPreparation|AdmitFriend|FriendHostingWithdraws)"
       - name: Check native document picker syntax
         timeout-minutes: 5
         run: |
