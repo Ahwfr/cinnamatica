@@ -202,11 +202,14 @@ impl Manager {
         let backend = self.creatable_backend(world.backend)?;
         world.backend = Some(backend);
         if backend == Backend::EmbeddedOffline {
+            use launcher::local_worlds::options::WorldOption;
+            let multiplayer = world
+                .options
+                .override_value(WorldOption::Multiplayer)
+                .unwrap_or(0);
             world.generator = launcher::local_worlds::world::Generator::Flat;
             world.options = Default::default();
-            world
-                .options
-                .set(launcher::local_worlds::options::WorldOption::Multiplayer, 0);
+            world.options.set(WorldOption::Multiplayer, multiplayer);
         }
         self.inner.store.create(&world)
     }
@@ -287,7 +290,19 @@ impl Manager {
                     missed: false,
                 });
             }
-            life.world = Some(world.clone());
+            let mut live = world.clone();
+            if live.backend == Backend::EmbeddedOffline {
+                // This setting controls the server's admission limit at startup.
+                // Saved edits must not advertise a single-player server as hosted.
+                use launcher::local_worlds::options::WorldOption;
+                if let Some(current) = life.world.as_ref() {
+                    live.options.set(
+                        WorldOption::Multiplayer,
+                        current.options.get(WorldOption::Multiplayer),
+                    );
+                }
+            }
+            life.world = Some(live);
             self.notify_subscribers();
             (life.instance.clone(), life.generation)
         };

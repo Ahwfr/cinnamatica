@@ -29,7 +29,11 @@ pub(super) fn draw(
         + preview_height
         + canvas.r(1.6)
         + actions_height
-        + row_height * Tab::ALL.len() as f32;
+        + row_height
+            * Tab::ALL
+                .iter()
+                .filter(|tab| view.local.shows_tab(**tab))
+                .count() as f32;
     let panel = [
         bounds[0],
         bounds[1],
@@ -96,8 +100,13 @@ pub(super) fn draw(
     let side = super::super::icons::native_side(canvas);
     let mut focus = None;
     for (index, tab) in Tab::ALL.iter().enumerate() {
+        if !view.local.shows_tab(*tab) {
+            continue;
+        }
         let row = [panel[0] + edge, y, panel[2] - edge, y + row_height];
-        let action = (tab.supported() && (*tab == Tab::General || view.local.options_available()))
+        let action = view
+            .local
+            .tab_available(*tab)
             .then_some(local(A::Tab(*tab)));
         let mut state = canvas.interaction(view, action);
         state.pressed &= state.hovered;

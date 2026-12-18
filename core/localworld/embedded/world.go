@@ -1,4 +1,4 @@
-// Package embedded hosts a private experimental Dragonfly world in this process.
+// Package embedded hosts an experimental Dragonfly world in this process.
 // It never starts a child process and accepts no address from callers.
 package embedded
 
@@ -17,15 +17,19 @@ import (
 	"github.com/df-mc/dragonfly/server"
 	"github.com/df-mc/dragonfly/server/session"
 	"github.com/df-mc/dragonfly/server/world"
+	"github.com/hashimthearab/rust-mcbe/core/internal/bridgecontract"
+	"github.com/hashimthearab/rust-mcbe/core/localworld"
 	"github.com/sandertv/gophertunnel/minecraft"
+	"github.com/sandertv/gophertunnel/minecraft/protocol/login"
 )
 
 // Config selects the initial settings for a new or previously embedded save.
 type Config struct {
-	Dir        string
-	Name       string
-	GameMode   string
-	Difficulty string
+	Dir         string
+	Name        string
+	GameMode    string
+	Difficulty  string
+	Multiplayer bool
 }
 
 var active struct {
@@ -42,22 +46,30 @@ type Instance struct {
 	stop          sync.Once
 	saveFailed    *atomic.Bool
 	checkpointing atomic.Bool
+	unregister    func()
 }
 
-type listener struct{ *minecraft.Listener }
+type listener struct {
+	*minecraft.Listener
+	admission func() *localworld.EmbeddedAdmission
+}
 
 func (l listener) Accept() (session.Conn, error) {
 	conn, err := l.Listener.Accept()
 	if err != nil {
 		return nil, err
 	}
-	return conn.(*minecraft.Conn), nil
+	player := conn.(*minecraft.Conn)
+	if l.admission().IsHost(player.IdentityData().Identity, player.ClientData().Nonce) {
+		l.admission().HostAccepted()
+	}
+	return player, nil
 }
 func (l listener) Disconnect(conn session.Conn, reason string) error {
 	return l.Listener.Disconnect(conn.(*minecraft.Conn), reason)
 }
 
-// Start creates a one-player, local-only session. The listener is bound before
+// Start creates a local-only listener for the host and optionally the Xbox friend relay. The listener is bound before
 // opening the database, avoiding a free-port reservation race.
 func Start(settings Config) (*Instance, error) {
 	if !filepath.IsAbs(settings.Dir) || settings.Name == "" {
@@ -77,11 +89,25 @@ func Start(settings Config) (*Instance, error) {
 		return nil, errors.New("an embedded world is already running or saving")
 	}
 
+	maxPlayers := 1
+	if settings.Multiplayer {
+		maxPlayers = bridgecontract.HostedWorldMaxPlayers
+	}
+	// Listen starts its accept loop before the assigned port is available. Fail
+	// closed until the loopback gate is registered below.
+	var admission atomic.Pointer[localworld.EmbeddedAdmission]
 	network := minecraft.ListenConfig{
 		AuthenticationDisabled: true,
-		MaximumPlayers:         1,
+		MaximumPlayers:         maxPlayers,
 		LoginTimeout:           10 * time.Second,
 		DisableEducationPacks:  true,
+		Allow: func(_ net.Addr, id login.IdentityData, client login.ClientData) (string, bool) {
+			gate := admission.Load()
+			if gate == nil || !gate.Allows(id.Identity, client.Nonce) {
+				return "This world only accepts the local host and admitted friends.", false
+			}
+			return "", true
+		},
 	}
 	l, err := network.Listen("raknet", "127.0.0.1:0")
 	if err != nil {
@@ -92,6 +118,12 @@ func Start(settings Config) (*Instance, error) {
 		_ = l.Close()
 		return nil, errors.New("embedded world did not bind to IPv4 loopback")
 	}
+	gate, unregister, err := localworld.RegisterEmbeddedAdmission(address.String(), settings.Multiplayer)
+	if err != nil {
+		_ = l.Close()
+		return nil, fmt.Errorf("create embedded world admission: %w", err)
+	}
+	admission.Store(gate)
 	uc := server.DefaultConfig()
 	uc.Server.Name = settings.Name
 	uc.Server.AuthEnabled = false
@@ -100,18 +132,19 @@ func Start(settings Config) (*Instance, error) {
 	uc.World.Folder = filepath.Join(settings.Dir, "terrain")
 	uc.Players.SaveData = true
 	uc.Players.Folder = filepath.Join(settings.Dir, "players")
-	uc.Players.MaxCount = 1
+	uc.Players.MaxCount = maxPlayers
 	uc.Players.MaximumChunkRadius = 8
 	uc.Resources.Folder = filepath.Join(settings.Dir, "resources")
 	saveFailed := &atomic.Bool{}
 	log := slog.New(saveLog{slog.NewTextHandler(io.Discard, &slog.HandlerOptions{Level: slog.LevelError}), saveFailed})
 	conf, err := uc.Config(log)
 	if err != nil {
+		unregister()
 		_ = l.Close()
 		return nil, fmt.Errorf("open embedded world databases: %w", err)
 	}
 	conf.Listeners = []func(server.Config) (server.Listener, error){
-		func(server.Config) (server.Listener, error) { return listener{l}, nil },
+		func(server.Config) (server.Listener, error) { return listener{l, admission.Load}, nil },
 	}
 	conf.SaveInterval = 30 * time.Second
 	conf.DisableResourceBuilding = true
@@ -120,7 +153,7 @@ func Start(settings Config) (*Instance, error) {
 		dimension.SetDefaultGameMode(mode)
 		dimension.SetDifficulty(difficulty)
 	}
-	inst := &Instance{server: srv, address: address, done: make(chan struct{}), saveFailed: saveFailed}
+	inst := &Instance{server: srv, address: address, done: make(chan struct{}), saveFailed: saveFailed, unregister: unregister}
 	active.instance = inst
 	srv.Listen()
 	go func() {
@@ -139,6 +172,7 @@ func (i *Instance) Addr() string { return i.address.String() }
 // another world to open. Concurrent callers join the same stop operation.
 func (i *Instance) Close() bool {
 	i.stop.Do(func() {
+		i.unregister()
 		_ = i.server.Close()
 		<-i.done
 		active.Lock()

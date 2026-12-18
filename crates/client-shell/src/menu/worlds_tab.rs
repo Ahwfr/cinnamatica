@@ -193,7 +193,7 @@ impl MenuRuntime {
         if let Some(id) = worlds.take_ready() {
             let world = worlds.menu().worlds().iter().find(|world| world.id == id);
             let hosted = world.is_some_and(|world| {
-                world.backend == Backend::Bds
+                matches!(world.backend, Backend::Bds | Backend::EmbeddedOffline)
                     && world
                         .options
                         .enabled(launcher::local_worlds::options::WorldOption::Multiplayer)
@@ -429,9 +429,7 @@ impl MenuRuntime {
                     Tab::ALL
                         .iter()
                         .copied()
-                        .filter(|tab| {
-                            tab.supported() && (*tab == Tab::General || view.options_available())
-                        })
+                        .filter(|tab| view.tab_available(*tab))
                         .map(A::Tab),
                 );
                 match view.tab {
@@ -466,7 +464,7 @@ impl MenuRuntime {
                 }
                 for &id in launcher::local_worlds::options::WorldOption::ALL {
                     let definition = id.definition();
-                    if !view.options_available()
+                    if !view.option_available(id)
                         || definition.tab != view.tab
                         || !options.editable(id, editing)
                     {

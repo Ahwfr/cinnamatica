@@ -6,6 +6,7 @@ use bridge::{Backend, GameMode, WorldState};
 use std::path::PathBuf;
 
 use super::form::{CreateForm, EditForm, validate_name};
+use super::options::WorldOption;
 use super::progress::{self, Progress};
 use super::prompt::{DOCKER_URL, Prompt, PromptButton, PromptFor, PromptKind};
 
@@ -216,6 +217,40 @@ impl WorldsView {
                 .is_some_and(|world| world.backend == Backend::Bds && !world.options_unavailable)
         } else {
             true
+        }
+    }
+
+    /// iOS is an embedded-flat preview: only its explicit Friends opt-in is configurable.
+    fn embedded_form(&self) -> bool {
+        match self.screen {
+            Screen::Create => cfg!(target_os = "ios"),
+            Screen::Edit => self
+                .edited
+                .as_ref()
+                .is_some_and(|world| world.backend == Backend::EmbeddedOffline),
+            _ => false,
+        }
+    }
+
+    /// Experimental iOS worlds omit unsupported categories entirely.
+    pub fn shows_tab(&self, tab: Tab) -> bool {
+        if cfg!(target_os = "ios") || self.embedded_form() {
+            return tab == Tab::General || (tab == Tab::Multiplayer && self.embedded_form());
+        }
+        true
+    }
+
+    pub fn tab_available(&self, tab: Tab) -> bool {
+        self.shows_tab(tab)
+            && tab.supported()
+            && (tab == Tab::General || self.options_available() || self.embedded_form())
+    }
+
+    pub fn option_available(&self, id: WorldOption) -> bool {
+        if self.embedded_form() {
+            id == WorldOption::Multiplayer
+        } else {
+            self.options_available()
         }
     }
 }
@@ -535,7 +570,7 @@ impl WorldsMenu {
                 Vec::new()
             }
             Input::SelectTab(tab) => {
-                if tab == Tab::General || self.view().options_available() {
+                if self.view().tab_available(tab) {
                     self.tab = tab;
                 }
                 Vec::new()
@@ -571,7 +606,7 @@ impl WorldsMenu {
             }
             Input::SetOption(id, value)
                 if matches!(self.screen, Screen::Create | Screen::Edit)
-                    && self.view().options_available() =>
+                    && self.view().option_available(id) =>
             {
                 self.form_error = None;
                 let options = match (&mut self.edit, self.screen) {
@@ -593,7 +628,7 @@ impl WorldsMenu {
             }
             Input::SetOptionText(id, text)
                 if matches!(self.screen, Screen::Create | Screen::Edit)
-                    && self.view().options_available() =>
+                    && self.view().option_available(id) =>
             {
                 let value = text.parse::<i32>().ok().filter(|value| id.accepts(*value));
                 self.option_text.insert(id, text);

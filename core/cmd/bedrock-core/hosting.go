@@ -18,7 +18,7 @@ import (
 // friendHostRetry spaces attempts to host after Xbox Live or signaling fails.
 const friendHostRetry = 30 * time.Second
 
-// friendHosting hosts each running dedicated-server world to Xbox friends for as long as it runs.
+// friendHosting hosts each supported running local world to Xbox friends for as long as it runs.
 type friendHosting struct {
 	account *authcache.Account
 	worlds  *localworld.Local
@@ -60,7 +60,7 @@ func (h *friendHosting) run(ctx context.Context) {
 			observed, retry = session, nil
 		}
 		host, hosted := h.current()
-		hostable := running && session.World.Backend == localworld.BackendBDS && !session.World.MultiplayerDisabled && !h.account.Closed()
+		hostable := running && supportsFriendHosting(session.World.Backend) && !session.World.MultiplayerDisabled && !h.account.Closed()
 		if host != nil && (!hostable || hosted != session) {
 			h.stop()
 			host = nil
@@ -90,9 +90,13 @@ func (h *friendHosting) run(ctx context.Context) {
 	}
 }
 
+func supportsFriendHosting(backend string) bool {
+	return backend == localworld.BackendBDS || backend == localworld.BackendEmbedded
+}
+
 // start installs a host only while its original local opening remains current.
 func (h *friendHosting) start(ctx context.Context, session localworld.Session) error {
-	if !session.Current() || session.World.MultiplayerDisabled {
+	if !session.Current() || !supportsFriendHosting(session.World.Backend) || session.World.MultiplayerDisabled {
 		return localworld.ErrNotOpen
 	}
 	startCtx, cancel := context.WithTimeout(ctx, time.Minute)
@@ -128,13 +132,14 @@ func (h *friendHosting) openHost(ctx context.Context, session localworld.Session
 	user := xbox.UserInfo()
 	world := session.World
 	host, err := proxy.StartFriendHost(ctx, proxy.FriendHostConfig{
-		Account:     h.account,
-		Xbox:        xbox,
-		XUID:        user.XUID,
-		Gamertag:    user.GamerTag,
-		World:       proxy.FriendWorld{ID: world.ID, Name: world.Name, GameMode: world.GameMode},
-		LocalTarget: session.ConnectionTarget,
-		Logger:      h.log,
+		Account:       h.account,
+		Xbox:          xbox,
+		XUID:          user.XUID,
+		Gamertag:      user.GamerTag,
+		World:         proxy.FriendWorld{ID: world.ID, Name: world.Name, GameMode: world.GameMode},
+		LocalTarget:   session.ConnectionTarget,
+		EmbeddedWorld: world.Backend == localworld.BackendEmbedded,
+		Logger:        h.log,
 	})
 	if err != nil {
 		_ = xbox.Close()

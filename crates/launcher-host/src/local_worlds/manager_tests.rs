@@ -103,6 +103,65 @@ fn open_runs_the_world_and_close_stops_its_server() {
     assert_eq!(manager.core_report(), LocalWorld::default());
 }
 
+#[test]
+fn embedded_worlds_report_friends_only_after_explicit_opt_in() {
+    use launcher::local_worlds::options::WorldOption;
+
+    let runner = Arc::new(FakeRunner {
+        host_grant: Some(HostGrant::None),
+        ..FakeRunner::default()
+    });
+    let fixture = fixture(|parts, _| {
+        parts.embedded_offline = true;
+        parts.runner = Some(runner);
+        parts.setup = None;
+    });
+    let manager = &fixture.manager;
+    for (name, value, hosted) in [
+        ("default", None, false),
+        ("off", Some(0), false),
+        ("on", Some(1), true),
+    ] {
+        let mut form = flat(name);
+        if let Some(value) = value {
+            form.options.set(WorldOption::Multiplayer, value);
+        }
+        let world = manager.create(&form).expect("create");
+        assert_eq!(world.backend, Backend::EmbeddedOffline);
+        assert_eq!(world.options.enabled(WorldOption::Multiplayer), hosted);
+        manager.open(&world.id, None).expect("open");
+        wait_for(manager, WorldState::Running);
+        let report = manager.core_report();
+        assert_eq!(report.world.expect("world").multiplayer_disabled, !hosted);
+        let target = report.target.expect("target");
+        assert_eq!(target.transport, Transport::RakNet);
+        assert_eq!(target.lan_address, None);
+        if name == "off" {
+            let mut next = world.options.clone();
+            next.set(WorldOption::Multiplayer, 1);
+            manager
+                .apply(
+                    &world.id,
+                    &WorldUpdate {
+                        options: Some(next.changes_from(&world.options)),
+                        ..WorldUpdate::default()
+                    },
+                )
+                .expect("save future opt-in");
+            assert!(manager.core_report().world.unwrap().multiplayer_disabled);
+        }
+        manager.close();
+        wait_for(manager, WorldState::Idle);
+        if name == "off" {
+            manager.open(&world.id, None).expect("reopen");
+            wait_for(manager, WorldState::Running);
+            assert!(!manager.core_report().world.unwrap().multiplayer_disabled);
+            manager.close();
+            wait_for(manager, WorldState::Idle);
+        }
+    }
+}
+
 /// A manager whose EULA is accepted, with one BDS world served by `runner`.
 fn bds_world(runner: &Arc<FakeRunner>) -> (Fixture, World) {
     let runner: Arc<dyn Runner> = runner.clone();

@@ -229,6 +229,16 @@ impl Store {
         };
         // Until a start applies them, the requested options outrank level data BDS defaulted.
         let current = current.filter(|_| !saved.options_unapplied);
+        let embedded_multiplayer = (backend == Backend::EmbeddedOffline).then(|| {
+            saved
+                .options
+                .as_ref()
+                .and_then(|options| {
+                    options
+                        .override_value(launcher::local_worlds::options::WorldOption::Multiplayer)
+                })
+                .unwrap_or(0)
+        });
         let mut options = match (saved.options, current) {
             (Some(mut options), Some(current)) => {
                 options.merge_server_rules(&current);
@@ -238,6 +248,13 @@ impl Store {
             (None, current) => current.unwrap_or_default(),
         };
         options.apply_changes(&saved.pending_options);
+        if let Some(multiplayer) = embedded_multiplayer {
+            // For the embedded backend only this world metadata can opt in.
+            options.set(
+                launcher::local_worlds::options::WorldOption::Multiplayer,
+                multiplayer,
+            );
+        }
         Ok(World {
             id: saved.id,
             name: saved.name,

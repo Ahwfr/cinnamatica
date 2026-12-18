@@ -17,6 +17,7 @@ import (
 	"github.com/hashimthearab/rust-mcbe/core/authcache"
 	"github.com/hashimthearab/rust-mcbe/core/internal/bridgecontract"
 	"github.com/hashimthearab/rust-mcbe/core/internal/joinprofile"
+	"github.com/hashimthearab/rust-mcbe/core/localworld"
 	"github.com/sandertv/gophertunnel/minecraft"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/packet"
 	"github.com/sandertv/gophertunnel/minecraft/resource"
@@ -444,6 +445,7 @@ type preparedSlot struct {
 // preparedConnections retains a prepared upstream by the exact downstream
 // *minecraft.Conn identity until Accept transfers ownership to the session.
 type preparedConnections struct {
+	embeddedGuest               bool // only the authenticated Xbox friend endpoint can set this
 	account                     *authcache.Account
 	logger                      *slog.Logger
 	upstreamClientCache         bool
@@ -649,6 +651,24 @@ func (connections *preparedConnections) connect(ctx context.Context, downstream 
 	}
 	for {
 		dialer := newUpstreamDialerForAdmission(downstream, tokenSource, cache, packAdmission, clientCache)
+		if connections.embeddedGuest && !target.offline {
+			return nil, errNoHostedWorld
+		}
+		if target.offline {
+			var guestXUID string
+			if connections.embeddedGuest {
+				guestXUID = downstream.IdentityData().XUID
+				if guestXUID == "" {
+					return nil, errNoHostedWorld
+				}
+			}
+			if id, nonce, ok := localworld.EmbeddedDialCredentials(target.address, dialer.IdentityData.Identity, guestXUID); ok {
+				dialer.IdentityData.Identity = id
+				dialer.ClientData.Nonce = nonce
+			} else if connections.embeddedGuest {
+				return nil, errNoHostedWorld
+			}
+		}
 		dialer.HTTPClient = connections.httpClient
 		dialer.ErrorLog = secretSafeResourcePackLogger(connections.logger)
 		if target.clientData != nil {

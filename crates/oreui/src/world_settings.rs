@@ -318,7 +318,7 @@ fn create_general(
         sections::row(canvas, area, y, |canvas, inner| {
             caption(
                 canvas,
-                "Experimental flat world. Offline and single-player only.",
+                "Experimental flat world. Single-player unless Xbox Friends multiplayer is enabled.",
                 inner,
                 inner[1],
             )

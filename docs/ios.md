@@ -84,7 +84,7 @@ only as far as winit's UIKit backend delivers their input.
 
 ## Not supported
 
-- Local worlds and features requiring a second process. Cinnamatica personal mods now use the Pulley interpreter; arbitrary third-party mods and server Experiences are not verified on iOS.
+- Vanilla terrain, world import, direct-IP LAN discovery, and features requiring a second process. See [experimental flat worlds and Xbox friends](../builder/ios/OFFLINE-WORLDS.md) for iOS local play. Cinnamatica personal mods now use the Pulley interpreter; arbitrary third-party mods and server Experiences are not verified on iOS.
 - Preparing assets on the device: inject them with `add-assets.py` before sideloading.
 - The crash monitor and native crash dumps; Rust panics still write crash folders.
 - Clipboard.

@@ -2,6 +2,7 @@ package embedded
 
 import (
 	"context"
+	"errors"
 	"net"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/df-mc/dragonfly/server/player"
 	"github.com/df-mc/dragonfly/server/world"
 	"github.com/google/uuid"
+	"github.com/hashimthearab/rust-mcbe/core/localworld"
 	"github.com/sandertv/gophertunnel/minecraft"
 	"github.com/sandertv/gophertunnel/minecraft/protocol/login"
 )
@@ -41,7 +43,7 @@ func TestCreateJoinSaveReopen(t *testing.T) {
 	d := minecraft.Dialer{IdentityData: login.IdentityData{
 		Identity: "123e4567-e89b-12d3-a456-426614174000", DisplayName: "OfflineFixture",
 	}}
-	conn, err := d.DialContext(ctx, "raknet", first.Addr())
+	conn, err := dialEmbedded(ctx, d, first.Addr(), "")
 	if err != nil {
 		t.Fatalf("local Bedrock login: %v", err)
 	}
@@ -55,7 +57,7 @@ func TestCreateJoinSaveReopen(t *testing.T) {
 	other := minecraft.Dialer{IdentityData: login.IdentityData{
 		Identity: "123e4567-e89b-12d3-a456-426614174001", DisplayName: "SecondPlayer",
 	}}
-	if admitted, err := other.DialContext(ctx, "raknet", first.Addr()); err == nil {
+	if admitted, err := dialEmbedded(ctx, other, first.Addr(), "123"); err == nil {
 		_ = admitted.Close()
 		t.Fatal("a second player was admitted to an offline world")
 	}
@@ -89,7 +91,7 @@ func TestCreateJoinSaveReopen(t *testing.T) {
 	if !found {
 		t.Fatal("placed block was not restored from the saved world")
 	}
-	rejoined, err := d.DialContext(ctx, "raknet", second.Addr())
+	rejoined, err := dialEmbedded(ctx, d, second.Addr(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,5 +145,118 @@ func requirePlayer(t *testing.T, ctx context.Context, i *Instance, id string) *w
 			t.Fatalf("session did not register: %v", ctx.Err())
 		case <-tick.C:
 		}
+	}
+}
+
+func dialEmbedded(ctx context.Context, d minecraft.Dialer, address, xuid string) (*minecraft.Conn, error) {
+	id, nonce, ok := localworld.EmbeddedDialCredentials(address, d.IdentityData.Identity, xuid)
+	if !ok {
+		return nil, errors.New("no embedded dial credential")
+	}
+	d.IdentityData.Identity = id
+	d.ClientData.Nonce = nonce
+	return d.DialContext(ctx, "raknet", address)
+}
+
+func TestMultiplayerLoopbackRequiresInProcessAdmissions(t *testing.T) {
+	dir := t.TempDir()
+	i, err := Start(Config{Dir: dir, Name: "Friends Fixture", GameMode: "creative", Difficulty: "peaceful", Multiplayer: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer i.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	defer cancel()
+	host := minecraft.Dialer{IdentityData: login.IdentityData{Identity: "123e4567-e89b-12d3-a456-426614174000", DisplayName: "HostFixture"}}
+	guest := minecraft.Dialer{IdentityData: login.IdentityData{Identity: host.IdentityData.Identity, DisplayName: "GuestFixture"}}
+	reject := func(conn *minecraft.Conn, err error) {
+		t.Helper()
+		if err == nil {
+			conn.Close()
+			t.Fatal("unexpected admission")
+		}
+	}
+	reject(host.DialContext(ctx, "raknet", i.Addr()))
+	reject(dialEmbedded(ctx, guest, i.Addr(), "12345"))
+	h, err := dialEmbedded(ctx, host, i.Addr(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	if err := h.DoSpawnContext(ctx); err != nil {
+		t.Fatal(err)
+	}
+	g, err := dialEmbedded(ctx, guest, i.Addr(), "12345")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	if err := g.DoSpawnContext(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if g.IdentityData().Identity == h.IdentityData().Identity {
+		t.Fatal("guest inherited host identity")
+	}
+	requirePlayer(t, ctx, i, h.IdentityData().Identity)
+	requirePlayer(t, ctx, i, g.IdentityData().Identity)
+	guestID := g.IdentityData().Identity
+	pos := cube.Pos{5, 64, 3}
+	if _, err := world.Call(ctx, i.server.World(), func(tx *world.Tx) (bool, error) {
+		tx.SetBlock(pos, block.Glass{}, nil)
+		return true, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	handle := requirePlayer(t, ctx, i, guestID)
+	if _, err := world.CallEntity(ctx, handle, func(_ *world.Tx, e world.Entity) (bool, error) {
+		return true, e.(*player.Player).Inventory().SetItem(0, item.NewStack(block.Glass{}, 5))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_ = g.Close()
+	_ = h.Close()
+	if !i.Close() {
+		t.Fatal("world save failed")
+	}
+	if _, _, ok := localworld.EmbeddedDialCredentials(i.Addr(), host.IdentityData.Identity, ""); ok {
+		t.Fatal("closed world still issues credentials")
+	}
+	reopened, err := Start(Config{Dir: dir, Name: "Friends Fixture", GameMode: "creative", Difficulty: "peaceful", Multiplayer: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	h, err = dialEmbedded(ctx, host, reopened.Addr(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	if err := h.DoSpawnContext(ctx); err != nil {
+		t.Fatal(err)
+	}
+	guest.IdentityData.DisplayName = "RenamedGuest"
+	g, err = dialEmbedded(ctx, guest, reopened.Addr(), "12345")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	if err := g.DoSpawnContext(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if g.IdentityData().Identity != guestID {
+		t.Fatal("guest identity changed with gamer tag")
+	}
+	handle = requirePlayer(t, ctx, reopened, guestID)
+	if ok, err := world.CallEntity(ctx, handle, func(_ *world.Tx, e world.Entity) (bool, error) {
+		stack, err := e.(*player.Player).Inventory().Item(0)
+		return stack.Count() == 5, err
+	}); err != nil || !ok {
+		t.Fatalf("guest inventory did not persist: %v", err)
+	}
+	if ok, err := world.Call(ctx, reopened.server.World(), func(tx *world.Tx) (bool, error) {
+		_, ok := tx.Block(pos).(block.Glass)
+		return ok, nil
+	}); err != nil || !ok {
+		t.Fatalf("shared block did not persist: %v", err)
 	}
 }

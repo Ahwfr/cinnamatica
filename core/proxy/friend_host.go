@@ -54,8 +54,9 @@ type FriendHostConfig struct {
 	XUID, Gamertag string
 	World          FriendWorld
 	// LocalTarget routes accepted friends into the open world's loopback server.
-	LocalTarget LocalTargetFunc
-	Logger      *slog.Logger
+	LocalTarget   LocalTargetFunc
+	EmbeddedWorld bool // relays admitted Xbox identities into the embedded loopback gate
+	Logger        *slog.Logger
 }
 
 // FriendHost lets Xbox friends join the open local world the way vanilla hosts do: it publishes
@@ -118,6 +119,7 @@ func StartFriendHost(ctx context.Context, cfg FriendHostConfig) (*FriendHost, er
 	host := newFriendHost(cfg.XUID, log, func(ctx context.Context) (*friendEndpoint, error) {
 		return openFriendEndpoint(ctx, cfg, log)
 	})
+	host.prepared.embeddedGuest = cfg.EmbeddedWorld
 	host.prepared.resolveTarget = withLocalTarget(cfg.LocalTarget, func(context.Context) (*resolvedUpstreamTarget, error) {
 		return nil, errNoHostedWorld
 	})
@@ -220,6 +222,10 @@ func friendNetwork(signaling nethernet.Signaling, log *slog.Logger) minecraft.Ne
 
 // friendStatus is the world card vanilla shows in friends' lists.
 func friendStatus(cfg FriendHostConfig, signaling *gtsignaling.Conn) room.Status {
+	broadcast := p2p.BroadcastSettingFriendsOfFriends
+	if cfg.EmbeddedWorld {
+		broadcast = p2p.BroadcastSettingFriendsOnly
+	}
 	return room.Status{
 		Joinability:             p2p.JoinabilityFriends,
 		HostName:                cfg.Gamertag,
@@ -231,7 +237,7 @@ func friendStatus(cfg FriendHostConfig, signaling *gtsignaling.Conn) room.Status
 		Protocol:                protocol.CurrentProtocol,
 		MemberCount:             1,
 		MaxMemberCount:          FriendWorldMaxPlayers,
-		BroadcastSetting:        p2p.BroadcastSettingFriendsOfFriends,
+		BroadcastSetting:        broadcast,
 		TransportLayer:          p2p.TransportLayerNetherNet,
 		OnlineCrossPlatformGame: true,
 		SupportedConnections: []p2p.Connection{{

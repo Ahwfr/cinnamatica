@@ -21,13 +21,17 @@ pub struct CreateForm {
 
 impl Default for CreateForm {
     fn default() -> Self {
+        let mut options = super::options::WorldOptions::default();
+        if cfg!(target_os = "ios") {
+            options.set(super::options::WorldOption::Multiplayer, 0);
+        }
         Self {
             name: DEFAULT_WORLD_NAME.to_owned(),
             game_mode: GameMode::Survival,
             generator: Generator::Normal,
             difficulty: Difficulty::Normal,
             seed_text: String::new(),
-            options: Default::default(),
+            options,
         }
     }
 }
@@ -139,7 +143,7 @@ pub fn backend_label(backend: Backend) -> &'static str {
     match backend {
         Backend::LegacyDragonfly => "Conversion required",
         Backend::Bds => "BDS",
-        Backend::EmbeddedOffline => "Offline (experimental)",
+        Backend::EmbeddedOffline => "Embedded (experimental)",
     }
 }
 

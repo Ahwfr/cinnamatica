@@ -12,9 +12,6 @@ pub(super) fn draw(
     mut y: f32,
     editing: bool,
 ) -> Result<f32, PaintError> {
-    if !local_view.options_available() {
-        return Ok(y);
-    }
     let options = local_view
         .edit
         .as_ref()
@@ -25,7 +22,10 @@ pub(super) fn draw(
     }
     for &id in O::ALL {
         let definition = id.definition();
-        if definition.tab != local_view.tab || (editing && definition.creation_only) {
+        if !local_view.option_available(id)
+            || definition.tab != local_view.tab
+            || (editing && definition.creation_only)
+        {
             continue;
         }
         y = sections::row(canvas, area, y, |canvas, inner| {
@@ -33,9 +33,14 @@ pub(super) fn draw(
             match definition.control {
                 Control::Toggle => {
                     let width = canvas.r(7.6);
+                    let label_text = if cfg!(target_os = "ios") && id == O::Multiplayer {
+                        "Xbox Friends multiplayer"
+                    } else {
+                        definition.label
+                    };
                     let end = label(
                         canvas,
-                        definition.label,
+                        label_text,
                         [inner[0], inner[1], inner[2] - width, inner[3]],
                         inner[1],
                     )?;

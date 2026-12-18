@@ -9,6 +9,7 @@ use std::{
 };
 
 use crossbeam_channel::{Receiver, Sender};
+use launcher::local_worlds::options::WorldOption;
 
 use super::{
     Cancel, lock,
@@ -22,6 +23,7 @@ unsafe extern "C" {
         name: *const c_char,
         mode: *const c_char,
         difficulty: *const c_char,
+        multiplayer: c_int,
     ) -> c_int;
     fn CinnabarOfflineWorldStop(port: c_int) -> c_int;
 }
@@ -44,6 +46,7 @@ impl Runner for EmbeddedRunner {
             .map_err(|_| failed("embedded game mode contains NUL"))?;
         let difficulty = CString::new(wire_name(spec.world.difficulty))
             .map_err(|_| failed("embedded difficulty contains NUL"))?;
+        let multiplayer = spec.world.options.enabled(WorldOption::Multiplayer);
         // SAFETY: Go copies the C strings while they are alive; it returns after bind.
         let raw = unsafe {
             CinnabarOfflineWorldStart(
@@ -51,6 +54,7 @@ impl Runner for EmbeddedRunner {
                 name.as_ptr(),
                 mode.as_ptr(),
                 difficulty.as_ptr(),
+                c_int::from(multiplayer),
             )
         };
         let port = u16::try_from(raw)
@@ -82,6 +86,11 @@ impl Runner for EmbeddedRunner {
             request: Mutex::new(Some(request)),
             exited,
             result,
+            max_players: if multiplayer {
+                bridge::contract::HOSTED_WORLD_MAX_PLAYERS
+            } else {
+                1
+            },
         }))
     }
 
@@ -95,6 +104,7 @@ struct EmbeddedInstance {
     request: Mutex<Option<Sender<()>>>,
     exited: Receiver<()>,
     result: Arc<OnceLock<bool>>,
+    max_players: u32,
 }
 
 impl Instance for EmbeddedInstance {
@@ -127,7 +137,7 @@ impl Instance for EmbeddedInstance {
         self.result.get() == Some(&true)
     }
     fn max_players(&self) -> Option<u32> {
-        Some(1)
+        Some(self.max_players)
     }
     fn grant_host(&self, _: Option<&str>, _: &Cancel) -> Result<(), WorldError> {
         Err(WorldError::BackendUnavailable)

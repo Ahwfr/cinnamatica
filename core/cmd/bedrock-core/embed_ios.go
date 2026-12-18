@@ -52,17 +52,17 @@ func CinnabarCoreRun(argc C.int, argv **C.char, stdinFD, stdoutFD, stderrFD, can
 	}))
 }
 
-// CinnabarOfflineWorldStart opens the private single-player backend inside the app.
+// CinnabarOfflineWorldStart opens the private world backend inside the app.
 // It returns its loopback port, or zero if the backend could not be opened.
 //
 //export CinnabarOfflineWorldStart
-func CinnabarOfflineWorldStart(dir, name, mode, difficulty *C.char) C.int {
+func CinnabarOfflineWorldStart(dir, name, mode, difficulty *C.char, multiplayer C.int) C.int {
 	if dir == nil || name == nil || mode == nil || difficulty == nil {
 		return 0
 	}
 	instance, err := embedded.Start(embedded.Config{
 		Dir: C.GoString(dir), Name: C.GoString(name),
-		GameMode: C.GoString(mode), Difficulty: C.GoString(difficulty),
+		GameMode: C.GoString(mode), Difficulty: C.GoString(difficulty), Multiplayer: multiplayer == 1,
 	})
 	if err != nil {
 		return 0

@@ -138,11 +138,12 @@ pub struct WorldOptions(BTreeMap<WorldOption, i32>);
 impl WorldOptions {
     /// Reads an option, falling back to its default for missing or invalid saved values.
     pub fn get(&self, id: WorldOption) -> i32 {
-        self.0
-            .get(&id)
-            .copied()
-            .filter(|value| id.accepts(*value))
-            .unwrap_or(id.definition().default)
+        self.override_value(id).unwrap_or(id.definition().default)
+    }
+
+    /// Reads only a valid saved override, for backends with a stricter default.
+    pub fn override_value(&self, id: WorldOption) -> Option<i32> {
+        self.0.get(&id).copied().filter(|value| id.accepts(*value))
     }
 
     /// Reads a toggle as a boolean.

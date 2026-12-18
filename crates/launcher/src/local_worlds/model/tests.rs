@@ -25,6 +25,32 @@ fn world(id: &str, name: &str) -> World {
     }
 }
 
+#[test]
+fn embedded_edit_form_only_exposes_opt_in_multiplayer() {
+    let mut saved = world("embedded", "Embedded");
+    saved.backend = Backend::EmbeddedOffline;
+    saved.options.set(WorldOption::Multiplayer, 0);
+    let mut menu = WorldsMenu::default();
+    menu.apply(Event::Listed(vec![saved]));
+    menu.update(Input::BeginEdit(0));
+    let view = menu.view();
+    assert!(view.tab_available(Tab::General));
+    assert!(view.tab_available(Tab::Multiplayer));
+    assert!(!view.shows_tab(Tab::Advanced));
+    assert!(!view.shows_tab(Tab::Cheats));
+    assert!(view.option_available(WorldOption::Multiplayer));
+    assert!(!view.option_available(WorldOption::PlayerPermissions));
+    menu.update(Input::SelectTab(Tab::Advanced));
+    assert_eq!(menu.view().tab, Tab::General);
+    menu.update(Input::SelectTab(Tab::Multiplayer));
+    assert_eq!(menu.view().tab, Tab::Multiplayer);
+    menu.update(Input::SetOption(WorldOption::PlayerPermissions, 2));
+    menu.update(Input::SetOption(WorldOption::Multiplayer, 1));
+    let options = menu.view().edit.unwrap().options;
+    assert_eq!(options.override_value(WorldOption::PlayerPermissions), None);
+    assert!(options.enabled(WorldOption::Multiplayer));
+}
+
 fn status(state: WorldState, id: &str) -> WorldStatus {
     WorldStatus {
         state,
