@@ -1,19 +1,15 @@
-# Cinnamatica for iOS
+# Cinnamatica for iPhone and iPad (experimental)
 
-Cinnamatica for iOS is published: `Cinnamatica-0.3.69-ios-unsigned.ipa` is attached to the
-[0.3.69 release](https://github.com/Ahwfr/cinnamatica/releases/tag/cinnamatica-v0.3.69). Its checksum is in `SHA256SUMS.txt` there.
+Requires an arm64 device with iOS or iPadOS 17 or newer.
 
-## Installing
+## Install 4.0.0
 
-- The IPA is **unsigned**. Install it by **sideloading**: a sideloading tool signs it with your own Apple ID and puts it on your device.
-- It also works on a **jailbroken** device in principle, but that has **not been tested**.
-- It cannot be on the App Store or TestFlight, because that needs a paid Apple Developer account at $100 a year.
+1. Download the [unsigned IPA](https://github.com/Ahwfr/cinnamatica/releases/download/cinnamatica-v4.0.0/Cinnamatica-4.0.0-unsigned.ipa) from the [4.0.0 release](https://github.com/Ahwfr/cinnamatica/releases/tag/cinnamatica-v4.0.0). Verify it with `SHA256SUMS.txt` on the release page.
+2. The public IPA does **not** include Minecraft assets. [Prepare your own matching assets and add them to the IPA](https://github.com/Ahwfr/cinnamatica/blob/cinnamatica-v4.0.0/docs/ios.md#add-your-assets) before signing.
+3. [Sign and sideload the resulting IPA](https://github.com/Ahwfr/cinnamatica/blob/cinnamatica-v4.0.0/docs/ios.md). Back up your worlds before updating an existing install.
 
-## Known limits
+## Local worlds and Xbox Friends
 
-These come from Cinnabar, the client Cinnamatica is built on:
+4.0.0 can create and save experimental flat worlds without JIT. They start offline by default. To invite Xbox friends over the internet, sign in to Xbox and enable **Multiplayer game** on the world.
 
-- Local worlds cannot be created on iOS.
-- Sometimes you cannot join worlds or servers.
-
-The [platform packaging and launcher files](../../packaging/ios) come from Cinnabar. See the [platform notes](../../docs/PORTING.md) for verification status.
+These experimental worlds do not support vanilla terrain generation, importing existing saves, or direct-IP LAN discovery. Some joins to other worlds or servers may still fail. See the [4.0.0 world testing guide](https://github.com/Ahwfr/cinnamatica/blob/cinnamatica-v4.0.0/builder/ios/OFFLINE-WORLDS.md) for details.
