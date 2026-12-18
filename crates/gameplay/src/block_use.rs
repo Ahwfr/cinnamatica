@@ -265,7 +265,7 @@ impl LocalUse {
             surroundings.clicked,
             surroundings.held,
             surroundings.clicked_canonical_state.as_deref(),
-            holding,
+            item.network_id() != 0 && item.count() > 0,
             caps.can_build,
         ) {
             return Self::Interact;
