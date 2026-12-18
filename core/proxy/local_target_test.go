@@ -20,7 +20,7 @@ func TestWithLocalTargetRoutesLocalThenFallsBackOnline(t *testing.T) {
 		return localworld.ConnectionTarget{Address: "127.0.0.1:5000", Transport: localworld.TransportRakNet}, selected, nil
 	}, onlineStub("online:19132"))
 	target, err := resolve(context.Background())
-	if err != nil || target.address != "127.0.0.1:5000" || target.network == nil {
+	if err != nil || target.address != "127.0.0.1:5000" || target.network == nil || !target.offline {
 		t.Fatalf("local target = %+v, %v", target, err)
 	}
 	selected = false
@@ -63,5 +63,19 @@ func TestPendingTransferOutranksSelectedLocalWorld(t *testing.T) {
 	}
 	if target, err := resolve(context.Background()); err != nil || target.address != "next.example:19133" {
 		t.Fatalf("after transfer = %+v, %v", target, err)
+	}
+}
+
+func TestLocalRakNetRejectsNonLoopbackAndInvalidPorts(t *testing.T) {
+	for _, address := range []string{"192.0.2.1:19132", "localhost:19132", "127.0.0.1:0", "127.0.0.1:65536", "[::]:19132"} {
+		resolve := withLocalTarget(func(context.Context) (localworld.ConnectionTarget, bool, error) {
+			return localworld.ConnectionTarget{Address: address, Transport: localworld.TransportRakNet}, true, nil
+		}, func(context.Context) (*resolvedUpstreamTarget, error) {
+			t.Fatal("selected offline world fell back to online")
+			return nil, nil
+		})
+		if _, err := resolve(t.Context()); err == nil {
+			t.Fatalf("accepted invalid offline address %q", address)
+		}
 	}
 }

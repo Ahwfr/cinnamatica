@@ -42,7 +42,13 @@ func withLocalTarget(local LocalTargetFunc, online func(context.Context) (*resol
 		}
 		switch target.Transport {
 		case localworld.TransportRakNet:
-			return &resolvedUpstreamTarget{address: target.Address, network: minecraft.RakNet{}}, nil
+			host, port, splitErr := net.SplitHostPort(target.Address)
+			ip := net.ParseIP(host)
+			number, portErr := strconv.ParseUint(port, 10, 16)
+			if splitErr != nil || ip == nil || !ip.IsLoopback() || portErr != nil || number == 0 {
+				return nil, fmt.Errorf("local RakNet target is not a valid loopback endpoint")
+			}
+			return &resolvedUpstreamTarget{address: target.Address, network: minecraft.RakNet{}, offline: true}, nil
 		case localworld.TransportNetherNetLAN:
 			return resolveLocalLANTarget(ctx, target)
 		case localworld.TransportNetherNetHTTP:

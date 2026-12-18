@@ -433,10 +433,13 @@ pub enum GameMode {
 /// Local-world host identity, including the marker retained for older saved worlds.
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 pub enum Backend {
-    /// Bedrock Dedicated Server, the only supported local-world host.
+    /// Bedrock Dedicated Server.
     #[default]
     #[serde(rename = "bds")]
     Bds,
+    /// Experimental single-player embedded world, isolated from BDS and legacy saves.
+    #[serde(rename = "embedded-offline")]
+    EmbeddedOffline,
     /// Saved-world marker only; conversion is required before opening on BDS.
     #[serde(rename = "dragonfly")]
     LegacyDragonfly,

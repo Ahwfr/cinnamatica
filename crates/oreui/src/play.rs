@@ -131,6 +131,12 @@ fn worlds_tab(canvas: &mut Canvas<'_>, view: &MenuView, body: Bounds) -> Result<
         ),
         (Variant::Secondary, "Import world", LocalWorldAction::Import),
     ];
+    // The iOS prototype cannot import BDS saves or create from templates.
+    let buttons = if cfg!(target_os = "ios") {
+        &buttons[..1]
+    } else {
+        &buttons[..]
+    };
     let button_height = canvas.r(CREATE_HEIGHT);
     let gap = space(canvas, 2);
     let count = buttons.len() as f32;
@@ -144,7 +150,7 @@ fn worlds_tab(canvas: &mut Canvas<'_>, view: &MenuView, body: Bounds) -> Result<
         None,
         true,
     )?;
-    for (variant, label, action) in buttons {
+    for &(variant, label, action) in buttons {
         button(
             canvas,
             view,

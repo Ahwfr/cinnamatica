@@ -9,6 +9,9 @@ mod container;
 mod core_link;
 mod docker;
 mod download;
+#[cfg(any(target_os = "ios", all(test, target_os = "linux")))]
+#[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+mod embedded;
 mod import;
 mod junction;
 mod level_dat;
@@ -63,6 +66,22 @@ fn server_pin() -> &'static ServerPin {
 /// a native server or bundled translator probe Docker in the background, assuming a container
 /// runtime meanwhile.
 pub fn open(layout: &InstallLayout) -> Result<Manager, WorldError> {
+    #[cfg(target_os = "ios")]
+    {
+        let store = Arc::new(store::Store::open(
+            layout.user_data_root.join("experimental-offline-worlds"),
+        )?);
+        let mut parts = manager::Parts::new(store);
+        parts.embedded_offline = true;
+        parts.runner = Some(Arc::new(embedded::EmbeddedRunner));
+        return Ok(Manager::from_parts(parts));
+    }
+    #[cfg(not(target_os = "ios"))]
+    open_bds(layout)
+}
+
+#[cfg(not(target_os = "ios"))]
+fn open_bds(layout: &InstallLayout) -> Result<Manager, WorldError> {
     let pin = server_pin();
     let store = Arc::new(store::Store::open(layout.local_worlds_dir())?);
     let platform = provision::Platform::host();

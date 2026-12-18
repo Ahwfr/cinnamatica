@@ -24,7 +24,7 @@ permissions:
 jobs:
   ipa:
     name: Build arm64 IPA
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 120
     env:
       # Parallel codegen without LTO keeps this build affordable.
@@ -66,6 +66,20 @@ jobs:
             ios-${{ runner.os }}-
       - name: Install the icon renderer
         run: brew install librsvg
+      - name: Select the pinned iPhone SDK
+        run: |
+          version="$(python3 -c 'import json; print(json.load(open("packaging/ios/runtime.json"))["xcode"])')"
+          developer="/Applications/Xcode_${version}.app/Contents/Developer"
+          test -d "$developer"
+          sdk="$(DEVELOPER_DIR="$developer" xcrun --sdk iphoneos --show-sdk-version)"
+          case "$sdk" in
+            "$version"|"$version".*) ;;
+            *) echo "Expected iPhone SDK $version, found $sdk" >&2; exit 1 ;;
+          esac
+          echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
+      - name: Exercise offline world join and persistence on the build host
+        working-directory: core
+        run: go test -mod=readonly -timeout=90s ./localworld/embedded
       - name: Check native document picker syntax
         timeout-minutes: 5
         run: |

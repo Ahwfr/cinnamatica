@@ -14,6 +14,7 @@ import (
 	"unsafe"
 
 	"github.com/hashimthearab/rust-mcbe/core/authcache"
+	"github.com/hashimthearab/rust-mcbe/core/localworld/embedded"
 	"github.com/hashimthearab/rust-mcbe/core/proxy"
 )
 
@@ -50,3 +51,37 @@ func CinnabarCoreRun(argc C.int, argv **C.char, stdinFD, stdoutFD, stderrFD, can
 		return execute(ctx, args, stdout, stderr, authcache.Source, proxy.Serve)
 	}))
 }
+
+// CinnabarOfflineWorldStart opens the private single-player backend inside the app.
+// It returns its loopback port, or zero if the backend could not be opened.
+//
+//export CinnabarOfflineWorldStart
+func CinnabarOfflineWorldStart(dir, name, mode, difficulty *C.char) C.int {
+	if dir == nil || name == nil || mode == nil || difficulty == nil {
+		return 0
+	}
+	instance, err := embedded.Start(embedded.Config{
+		Dir: C.GoString(dir), Name: C.GoString(name),
+		GameMode: C.GoString(mode), Difficulty: C.GoString(difficulty),
+	})
+	if err != nil {
+		return 0
+	}
+	return C.int(instance.Port())
+}
+
+// CinnabarOfflineWorldStop returns one only after the backend finished closing.
+//
+//export CinnabarOfflineWorldStop
+func CinnabarOfflineWorldStop(port C.int) C.int {
+	if embedded.StopPort(int(port)) {
+		return 1
+	}
+	return 0
+}
+
+// CinnabarOfflineWorldCheckpoint asks the active world to save loaded chunks
+// without blocking UIKit's background callback.
+//
+//export CinnabarOfflineWorldCheckpoint
+func CinnabarOfflineWorldCheckpoint() { embedded.Checkpoint() }

@@ -29,11 +29,23 @@ require (
 )
 
 require (
+	github.com/brentp/intintmap v0.0.0-20251106190759-56907b1f8479 // indirect
+	github.com/cinnabar-mc/protocolgen/generated/data v0.0.0-20261211002350-d975f478d816 // indirect
+	github.com/df-mc/goleveldb v1.1.9 // indirect
+	github.com/df-mc/worldupgrader v1.0.22 // indirect
+	github.com/golang/snappy v0.0.4 // indirect
+	github.com/segmentio/fasthash v1.0.3 // indirect
+	github.com/tailscale/hujson v0.0.0-20260727124030-b80ff77dac4f // indirect
+	golang.org/x/mod v0.37.0 // indirect
+)
+
+require (
 	github.com/andreburgaud/crypt2go v1.8.0 // indirect
 	github.com/cenkalti/backoff/v7 v7.0.0 // indirect
 	github.com/coreos/go-oidc/v3 v3.17.0 // indirect
 	github.com/creachadair/jrpc2 v1.3.5 // indirect
 	github.com/creachadair/mds v0.26.1 // indirect
+	github.com/df-mc/dragonfly v0.11.5
 	github.com/df-mc/jsonc v1.0.5 // indirect
 	github.com/dunglas/httpsfv v1.1.1 // indirect
 	github.com/klauspost/compress v1.20.5 // indirect
@@ -71,3 +83,5 @@ replace (
 	github.com/pion/turn/v6 => github.com/lunar-bedrock/turn/v6 v6.0.0-20261213213509-5b27251cf78a
 	github.com/pion/webrtc/v5 => github.com/lunar-bedrock/webrtc/v5 v5.0.0-20261213200412-3183ae15d5b9
 )
+
+replace github.com/df-mc/dragonfly => github.com/cinnabar-mc/dragonfly v0.0.0-20261214170737-b57eb7185eef

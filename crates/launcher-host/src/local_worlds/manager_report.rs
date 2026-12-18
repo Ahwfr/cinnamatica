@@ -50,9 +50,10 @@ impl Manager {
                 name: world.name.clone(),
                 game_mode: world.game_mode,
                 backend: world.backend,
-                multiplayer_disabled: !world
-                    .options
-                    .enabled(launcher::local_worlds::options::WorldOption::Multiplayer),
+                multiplayer_disabled: world.backend == bridge::Backend::EmbeddedOffline
+                    || !world
+                        .options
+                        .enabled(launcher::local_worlds::options::WorldOption::Multiplayer),
             }),
             target,
             error: life.failure.clone(),
@@ -64,6 +65,14 @@ impl Manager {
 /// LAN advertisement when the server publishes one.
 pub(super) fn target_for(world: &World, instance: &dyn Instance) -> LocalTarget {
     let address = instance.address().to_owned();
+    if world.backend == bridge::Backend::EmbeddedOffline {
+        return LocalTarget {
+            address,
+            transport: Transport::RakNet,
+            lan_address: None,
+            level_name: None,
+        };
+    }
     match instance.lan_address() {
         Some(lan) if !lan.is_empty() => LocalTarget {
             address,

@@ -279,6 +279,8 @@ const (
 	GameModeAdventure = "adventure"
 	// BackendBds: Local-world host identity, including the marker retained for older saved worlds. Bds.
 	BackendBds = "bds"
+	// BackendEmbeddedOffline: Local-world host identity, including the marker retained for older saved worlds. EmbeddedOffline.
+	BackendEmbeddedOffline = "embedded-offline"
 	// BackendLegacyDragonfly: Local-world host identity, including the marker retained for older saved worlds. LegacyDragonfly.
 	BackendLegacyDragonfly = "dragonfly"
 	// WorldStateIdle: Lifecycle of the open local world. Idle.

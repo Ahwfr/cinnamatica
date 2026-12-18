@@ -314,7 +314,18 @@ fn create_general(
     let y = sections::row(canvas, area, y, |canvas, inner| {
         difficulties(canvas, view, form.difficulty, inner, inner[1])
     })?;
-    sections::row(canvas, area, y, sections::hardcore)
+    if cfg!(target_os = "ios") {
+        sections::row(canvas, area, y, |canvas, inner| {
+            caption(
+                canvas,
+                "Experimental flat world. Offline and single-player only.",
+                inner,
+                inner[1],
+            )
+        })
+    } else {
+        sections::row(canvas, area, y, sections::hardcore)
+    }
 }
 
 fn edit_general(

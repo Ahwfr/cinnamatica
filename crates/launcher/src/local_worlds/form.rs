@@ -114,9 +114,17 @@ impl CreateForm {
         Ok(NewWorld {
             name: validate_name(&self.name)?,
             game_mode: self.game_mode,
-            generator: self.generator,
+            generator: if cfg!(target_os = "ios") {
+                Generator::Flat
+            } else {
+                self.generator
+            },
             difficulty: self.difficulty,
-            backend: Some(Backend::Bds),
+            backend: Some(if cfg!(target_os = "ios") {
+                Backend::EmbeddedOffline
+            } else {
+                Backend::Bds
+            }),
             seed: seed_from_text(&self.seed_text),
             options: self.options.clone(),
         })
@@ -131,6 +139,7 @@ pub fn backend_label(backend: Backend) -> &'static str {
     match backend {
         Backend::LegacyDragonfly => "Conversion required",
         Backend::Bds => "BDS",
+        Backend::EmbeddedOffline => "Offline (experimental)",
     }
 }
 

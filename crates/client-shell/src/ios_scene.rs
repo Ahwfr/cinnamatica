@@ -15,6 +15,10 @@ use objc2_ui_kit::{
 };
 use winit::raw_window_handle::RawWindowHandle;
 
+unsafe extern "C" {
+    fn CinnabarOfflineWorldCheckpoint();
+}
+
 thread_local! {
     // UIKit and winit can supply their halves in either order, including on reconnection.
     static SCENE: RefCell<Weak<UIWindowScene>> = RefCell::default();
@@ -42,6 +46,12 @@ define_class!(
                 SCENE.with_borrow_mut(|current| *current = Weak::new(scene));
                 attach_window();
             }
+        }
+
+        #[unsafe(method(sceneDidEnterBackground:))]
+        fn background(&self, _scene: &UIScene) {
+            // SAFETY: the linked core needs no arguments; it returns after enqueueing the save.
+            unsafe { CinnabarOfflineWorldCheckpoint() };
         }
 
         #[unsafe(method(sceneDidDisconnect:))]

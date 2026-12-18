@@ -15,7 +15,7 @@ Cloud verification builds exclude game assets. Add your own matching prepared as
 
 These come from Cinnabar, the client Cinnamatica is built on:
 
-- Local worlds cannot be created on iOS.
+- Experimental builds on the offline-world branch can create flat, single-player saves. See [Offline world testing](OFFLINE-WORLDS.md). BDS and importing existing worlds remain unsupported on iOS.
 - Sometimes you cannot join worlds or servers.
 
 The [platform packaging and launcher files](../../packaging/ios) come from Cinnabar. See the [platform notes](../../docs/PORTING.md) for verification status.

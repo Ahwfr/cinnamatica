@@ -207,6 +207,9 @@ impl WorldsView {
     /// Whether the active form uses the BDS backend that supports world options, with level
     /// data small enough to read and write them.
     pub fn options_available(&self) -> bool {
+        if cfg!(target_os = "ios") {
+            return false;
+        }
         if self.edit.is_some() {
             self.edited
                 .as_ref()

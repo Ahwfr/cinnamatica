@@ -211,6 +211,7 @@ impl Store {
         let backend = match saved.backend.as_str() {
             "" | "dragonfly" => Backend::LegacyDragonfly,
             "bds" => Backend::Bds,
+            "embedded-offline" => Backend::EmbeddedOffline,
             _ => return Err(corrupt()),
         };
         let generator = match saved.generator.as_str() {
@@ -543,7 +544,7 @@ fn new_record(state: &StoreState, id: String, world: &NewWorld) -> Result<World,
         game_mode: world.game_mode,
         generator: world.generator,
         difficulty: world.difficulty,
-        backend: Backend::Bds,
+        backend: world.backend.unwrap_or(Backend::Bds),
         seed,
         options: world.options.clone(),
         created_unix: now,

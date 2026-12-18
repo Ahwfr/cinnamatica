@@ -44,6 +44,7 @@ pub enum Host {
 /// What a [`Manager`] is built from.
 pub(crate) struct Parts {
     pub store: Arc<Store>,
+    pub embedded_offline: bool,
     pub runner: Option<Arc<dyn Runner>>,
     /// The dedicated-server installer whose status is reported and whose EULA gates BDS worlds.
     pub setup: Option<Arc<Provisioner>>,
@@ -58,6 +59,7 @@ impl Parts {
     pub(crate) fn new(store: Arc<Store>) -> Self {
         Self {
             store,
+            embedded_offline: false,
             runner: None,
             setup: None,
             stop_timeout: DEFAULT_STOP_TIMEOUT,
@@ -75,6 +77,7 @@ pub struct Manager {
 
 struct Inner {
     store: Arc<Store>,
+    embedded_offline: bool,
     runner: Option<Arc<dyn Runner>>,
     setup: Option<Arc<Provisioner>>,
     stop_timeout: Duration,
@@ -143,6 +146,7 @@ impl Manager {
                     })
                 },
                 store: parts.store,
+                embedded_offline: parts.embedded_offline,
                 runner: parts.runner,
                 setup: parts.setup,
                 stop_timeout: parts.stop_timeout,
@@ -197,6 +201,13 @@ impl Manager {
         world.name = validate_name(&world.name)?;
         let backend = self.creatable_backend(world.backend)?;
         world.backend = Some(backend);
+        if backend == Backend::EmbeddedOffline {
+            world.generator = launcher::local_worlds::world::Generator::Flat;
+            world.options = Default::default();
+            world
+                .options
+                .set(launcher::local_worlds::options::WorldOption::Multiplayer, 0);
+        }
         self.inner.store.create(&world)
     }
 
@@ -206,6 +217,12 @@ impl Manager {
         archive: &std::path::Path,
         cancelled: &(dyn Fn() -> bool + Sync),
     ) -> Result<World, WorldError> {
+        if self.inner.embedded_offline {
+            return Err(WorldError::Rejected(
+                "Existing Minecraft worlds cannot be imported into the experimental offline mode."
+                    .into(),
+            ));
+        }
         let backend = self.creatable_backend(None)?;
         super::import::import(
             &self.inner.store,
@@ -220,6 +237,12 @@ impl Manager {
     fn creatable_backend(&self, requested: Option<Backend>) -> Result<Backend, WorldError> {
         if requested == Some(Backend::LegacyDragonfly) {
             return Err(WorldError::LegacyWorld);
+        }
+        if self.inner.embedded_offline {
+            return Ok(Backend::EmbeddedOffline);
+        }
+        if requested == Some(Backend::EmbeddedOffline) {
+            return Err(WorldError::BackendUnavailable);
         }
         if let Some(setup) = &self.inner.setup
             && !setup.await_runtime(self.inner.runtime_wait)
@@ -378,7 +401,10 @@ impl Manager {
         if world.backend == Backend::LegacyDragonfly {
             return Err(WorldError::LegacyWorld);
         }
-        {
+        if (world.backend == Backend::EmbeddedOffline) != self.inner.embedded_offline {
+            return Err(WorldError::BackendUnavailable);
+        }
+        if !self.inner.embedded_offline {
             let setup = self
                 .inner
                 .setup
