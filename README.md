@@ -58,8 +58,8 @@ Everything works in Survival just like in Creative. The only difference: in Surv
 | --- | --- | --- |
 | **Windows** | Installer or portable ZIP from [Releases](https://github.com/Ahwfr/cinnamatica/releases) | [Windows guide](builder/windows/README.md) |
 | **Linux** | `.AppImage` (any distribution) or `.deb` (Debian, Ubuntu) from [Releases](https://github.com/Ahwfr/cinnamatica/releases) | [Linux guide](builder/linux/README.md) |
-| **iOS** | Unsigned `.ipa` from [Releases](https://github.com/Ahwfr/cinnamatica/releases/tag/cinnamatica-v0.3.69), sideload only | [iOS notes](builder/ios/README.md) |
-| **Android** | Experimental `.apk` from [Releases](https://github.com/Ahwfr/cinnamatica/releases/tag/cinnamatica-v0.3.69) | [Android notes](builder/android/README.md) |
+| **iOS** | Unsigned `.ipa` from [Releases](https://github.com/Ahwfr/cinnamatica/releases/tag/cinnamatica-v4.0.0), sideload only | [iOS notes](builder/ios/README.md) |
+| **Android** | Experimental `.apk` from [Releases](https://github.com/Ahwfr/cinnamatica/releases/tag/cinnamatica-v4.0.0) | [Android notes](builder/android/README.md) |
 
 On first launch, Cinnamatica prepares the Minecraft assets it needs from your own game files.
 
