@@ -60,7 +60,7 @@ jobs:
       - name: Install build and packaging dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --yes libwayland-dev libxkbcommon-dev libasound2-dev libudev-dev
+          sudo apt-get install --yes libwayland-dev libxkbcommon-dev libasound2-dev libudev-dev fakeroot
           fetch() {
             curl --fail --location --silent --show-error --output "$1" "$2"
             echo "$3  $1" | sha256sum --check --strict
@@ -82,6 +82,14 @@ jobs:
           (cd "$(dirname "$image")" && sha256sum "$(basename "$image")" > SHA256SUMS-linux.txt)
           echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Build and inspect the Debian package
+        id: deb
+        run: |
+          deb="$(builder/linux/build-deb.sh "$RUNNER_TEMP/dist" | tail -n 1)"
+          test "$(dpkg-deb -f "$deb" Package)" = cinnamatica
+          test "$(dpkg-deb -f "$deb" Version)" = "${{ steps.package.outputs.version }}"
+          (cd "$(dirname "$deb")" && sha256sum "$(basename "$deb")" > SHA256SUMS-deb.txt)
+          echo "package=$deb" >> "$GITHUB_OUTPUT"
       - name: Smoke-test the packaged launcher
         run: |
           appdir="$RUNNER_TEMP/dist/Cinnamatica.AppDir"
@@ -92,6 +100,8 @@ jobs:
           name: cinnamatica-linux-x86_64
           path: |
             ${{ steps.package.outputs.image }}
+            ${{ steps.deb.outputs.package }}
+            ${{ runner.temp }}/dist/SHA256SUMS-deb.txt
             ${{ runner.temp }}/dist/SHA256SUMS-linux.txt
           if-no-files-found: error
           retention-days: 14

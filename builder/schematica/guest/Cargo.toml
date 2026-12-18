@@ -19,3 +19,4 @@ syn = { version = "=2.0.119", features = ["full"] }
 
 [features]
 touch-menu = []
+ios-touch = []

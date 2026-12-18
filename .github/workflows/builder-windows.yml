@@ -139,12 +139,28 @@ jobs:
         if: env.HEADLESS_TEST != 'true'
         shell: pwsh
         run: ./builder/Publish-BuilderRelease.ps1 -PackageDirectory builder-artifact
+      - name: Build the installer from the same staged files
+        if: env.HEADLESS_TEST != 'true'
+        shell: pwsh
+        run: |
+          $compiler = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          $path = if ($compiler) { $compiler.Source } else {
+            Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6/ISCC.exe'
+          }
+          if (!(Test-Path -LiteralPath $path -PathType Leaf)) {
+            throw "Inno Setup was not found on this Windows runner."
+          }
+          $installer = ./builder/windows/Build-CinnamaticaInstaller.ps1 -PackageDirectory builder-artifact -Compiler $path
+          $hash = Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256
+          "$($hash.Hash.ToLowerInvariant())  $($installer.Name)" |
+            Add-Content -LiteralPath 'builder-artifact/SHA256SUMS.txt' -Encoding ASCII
       - uses: actions/upload-artifact@v7
         if: env.HEADLESS_TEST != 'true'
         with:
           name: cinnamatica-windows-x64
           path: |
             builder-artifact/Cinnamatica-v*-windows-x64.zip
+            builder-artifact/Cinnamatica-v*-windows-x64-setup.exe
             builder-artifact/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14

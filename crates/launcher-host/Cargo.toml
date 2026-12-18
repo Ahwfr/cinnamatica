@@ -11,6 +11,7 @@ reads = [
     "assets/bedrock-target.json",
     "core",
     "packaging/android/runtime.json",
+    "packaging/ios/runtime.json",
     "packaging/flatpak/io.github.cinnabar_mc.cinnabar.json",
 ]
 
@@ -67,6 +68,7 @@ dispatch2 = { version = "0.3", default-features = false, features = ["std", "obj
 objc2 = "0.6"
 
 [target.'cfg(target_os = "ios")'.dependencies]
+schematica-builder = { path = "../../builder/schematica/builder" }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSDictionary", "NSString", "NSURL"] }
 objc2-ui-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "UIApplication", "UIResponder"] }
 

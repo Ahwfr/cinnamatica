@@ -1,9 +1,11 @@
-# Cinnamatica for iOS
+# Cinnamatica for iOS (experimental)
 
 Cinnamatica for iOS is published: `Cinnamatica-0.3.69-ios-unsigned.ipa` is attached to the
 [0.3.69 release](https://github.com/Ahwfr/cinnamatica/releases/tag/cinnamatica-v0.3.69). Its checksum is in `SHA256SUMS.txt` there.
 
 ## Installing
+
+Cloud verification builds exclude game assets. Add your own matching prepared assets with `packaging/ios/add-assets.py` before signing a verification build.
 
 - The IPA is **unsigned**. Install it by **sideloading**: a sideloading tool signs it with your own Apple ID and puts it on your device.
 - It also works on a **jailbroken** device in principle, but that has **not been tested**.
