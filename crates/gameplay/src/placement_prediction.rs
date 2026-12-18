@@ -150,6 +150,8 @@ pub fn predicted_placement(
     if plant.is_some()
         || fact.placement == R::Candle
         || fact.placement == R::Vine
+        || fact.placement == R::WeepingVines
+        || fact.placement == R::TwistingVines
         || fact.traits.contains(T::MULTIFACE)
     {
         use sim::CollisionWorld;

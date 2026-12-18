@@ -285,8 +285,8 @@ impl WinitPointerData {
     }
 
     pub fn unconfine_pointer(&self) {
-        let inner = self.inner.lock().unwrap();
-        if let Some(confined_pointer) = inner.confined_pointer.as_ref() {
+        let mut inner = self.inner.lock().unwrap();
+        if let Some(confined_pointer) = inner.confined_pointer.take() {
             confined_pointer.destroy();
         }
     }
@@ -309,6 +309,32 @@ impl WinitPointerData {
     /// Last enter serial.
     pub fn latest_enter_serial(&self) -> u32 {
         self.sctk_data.latest_enter_serial().unwrap_or_default()
+    }
+
+    /// Never commits the surface, and skips a pointer that already holds a constraint, since a
+    /// second one is a protocol error.
+    pub fn hint_free_pointer(
+        &self,
+        pointer_constraints: &PointerConstraintsState,
+        surface: &WlSurface,
+        pointer: &WlPointer,
+        queue_handle: &QueueHandle<WinitState>,
+        position: LogicalPosition<f64>,
+    ) {
+        let inner = self.inner.lock().unwrap();
+        if inner.locked_pointer.is_some() || inner.confined_pointer.is_some() {
+            return;
+        }
+        let lock = pointer_constraints.lock_pointer(
+            surface,
+            pointer,
+            None,
+            Lifetime::Oneshot,
+            queue_handle,
+            GlobalData,
+        );
+        lock.set_cursor_position_hint(position.x, position.y);
+        lock.destroy();
     }
 
     pub fn set_locked_cursor_position(&self, surface_x: f64, surface_y: f64) {

@@ -19,6 +19,8 @@ mod edit_selection;
 mod form_overlap;
 #[cfg(feature = "test-support")]
 mod menu_keyboard;
+#[cfg(feature = "test-support")]
+mod npc_dialogue;
 mod panel_items;
 mod panorama;
 mod saturation_overlap;
@@ -174,6 +176,10 @@ fn png_fixture(
         return form_overlap::png(state, dir);
     }
     #[cfg(feature = "test-support")]
+    if matches!(&fixture, Fixture::NpcDialogue) {
+        return npc_dialogue::png(state, dir);
+    }
+    #[cfg(feature = "test-support")]
     if let Fixture::DataDriven(screen) = &fixture {
         return data_driven::png(state, dir, *screen);
     }
@@ -226,6 +232,7 @@ fn png_fixture(
         | Fixture::CursorDurability
         | Fixture::FormOverlap
         | Fixture::FormHandoff { .. }
+        | Fixture::NpcDialogue
         | Fixture::DataDriven(_)
         | Fixture::SettingsDraft
         | Fixture::MenuKeyboard
@@ -287,6 +294,7 @@ fn png_fixture(
         | Fixture::ArmorTrims { .. }
         | Fixture::FormOverlap
         | Fixture::FormHandoff { .. }
+        | Fixture::NpcDialogue
         | Fixture::DataDriven(_)
         | Fixture::SettingsDraft
         | Fixture::MenuKeyboard

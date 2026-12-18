@@ -60,6 +60,11 @@ use render::render_with;
 use screen::{CustomDraw, CustomRenderer, PaintError, PaintFrame, ScreenRegistry};
 use text_paint::TextPaint;
 
+/// A snapshot of [`FormEngine::texture_stamp`]; equal stamps mean paints resolve the same
+/// textures.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextureStamp(crate::textures::TextureRevision);
+
 pub struct FormEngine {
     assets: Arc<RuntimeUiAssets>,
     /// The carrier's vanilla catalog, before the built-in packs.
@@ -249,6 +254,30 @@ impl FormEngine {
         }
     }
 
+    /// Starts a frame's texture requests; see
+    /// [`ServerAtlas::begin_frame`](crate::atlas::ServerAtlas::begin_frame).
+    pub fn begin_texture_frame(&mut self) {
+        self.textures.atlas_mut().begin_frame();
+    }
+
+    /// Everything paints resolve textures from, as a value that changes whenever any of it does:
+    /// residency, finished decodes, original sheets, outlines and the installed atlas.
+    pub fn texture_stamp(&self) -> TextureStamp {
+        TextureStamp(self.textures.revision(&self.textures.lock()))
+    }
+
+    /// Whether texture decodes the next paint would collect are waiting; see
+    /// [`ServerAtlas::completions_waiting`](crate::atlas::ServerAtlas::completions_waiting).
+    pub fn texture_completions_waiting(&self) -> bool {
+        self.textures.lock().completions_waiting()
+    }
+
+    /// See [`ServerAtlas::image_work_in_flight`](crate::atlas::ServerAtlas::image_work_in_flight).
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn image_work_in_flight(&self) -> bool {
+        self.textures.lock().image_work_in_flight()
+    }
+
     /// The atlas page images when they changed since the last call.
     pub fn take_server_pages(&mut self) -> Option<&[render_model::UiTexturePage]> {
         let atlas = self.textures.atlas_mut();
@@ -436,6 +465,8 @@ pub struct ScreenArt<'a> {
     pub clocks: Option<&'a std::collections::BTreeMap<String, f64>>,
     pub images: Option<&'a std::collections::HashMap<String, ui::IconRef>>,
     pub edit: Option<host_edit::Feedback>,
+    /// Multiplies node opacity across the whole rendered screen when set.
+    pub opacity_scale: Option<f32>,
     /// Caller nodes painted above the screen (the held stack).
     pub overlay: &'a [DrawNode],
 }
@@ -762,7 +793,7 @@ impl Canvas<'_> {
             }
             None => dest,
         };
-        let opacity = drawn.opacity;
+        let opacity = drawn.opacity * self.art.opacity_scale.unwrap_or(1.0).clamp(0.0, 1.0);
         if self
             .edit
             .is_some_and(|edit| edit.placeholder == Some(node.key.as_str()))

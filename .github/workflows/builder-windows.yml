@@ -1,11 +1,15 @@
 name: Cinnamatica Windows
 
 on:
-  push:
-    branches: [builder-features]
+  workflow_dispatch:
+    inputs:
+      headless_test:
+        description: Build only the headless test binaries
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: builder-windows-${{ github.ref }}
@@ -14,11 +18,11 @@ concurrency:
 
 jobs:
   binaries:
-    if: github.repository == 'Ahwfr/cinnabar'
+    if: github.repository == 'Ahwfr/cinnamatica'
     runs-on: windows-2025
     timeout-minutes: 120
     env:
-      HEADLESS_TEST: ${{ contains(github.event.head_commit.message, '[headless test]') }}
+      HEADLESS_TEST: ${{ inputs.headless_test }}
       CARGO_BUILD_BUILD_DIR: "{workspace-root}/target"
       CARGO_PROFILE_RELEASE_INCREMENTAL: "true"
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
@@ -123,7 +127,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$release/resources/fonts", "$release/resources/assets" | Out-Null
           $font = Get-Content -Raw 'assets/cinnangles-sans-source.json' | ConvertFrom-Json
           Copy-Item -LiteralPath "assets/fonts/$($font.font_file)" -Destination "$release/resources/fonts"
-          Copy-Item -LiteralPath 'crates/assets/data/block-physics-v2225.bin' -Destination "$release/resources/assets"
+          Copy-Item -LiteralPath 'crates/assets/data/block-physics-v2259.bin' -Destination "$release/resources/assets"
           Copy-Item -LiteralPath 'LICENSE', 'THIRD_PARTY_NOTICES.md' -Destination 'builder-artifact'
           Copy-Item -LiteralPath 'builder/schematica/SCHEMATICA-LICENSE.txt' -Destination 'builder-artifact'
           Copy-Item -LiteralPath 'assets/licenses' -Destination 'builder-artifact' -Recurse
@@ -131,19 +135,17 @@ jobs:
           Copy-Item -LiteralPath 'builder/PORTABLE-README.md' -Destination 'builder-artifact/README.md'
           git archive --format=zip --output=builder-artifact/Cinnamatica-Source.zip HEAD
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Publish the versioned Builder release
+      - name: Package the versioned Windows artifact without publishing
         if: env.HEADLESS_TEST != 'true'
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./builder/Publish-BuilderRelease.ps1 -PackageDirectory builder-artifact -Publish
+        run: ./builder/Publish-BuilderRelease.ps1 -PackageDirectory builder-artifact
       - uses: actions/upload-artifact@v7
         if: env.HEADLESS_TEST != 'true'
         with:
           name: cinnamatica-windows-x64
           path: |
-            builder-artifact/Cinnamatica.exe
-            builder-artifact/App/
+            builder-artifact/Cinnamatica-v*-windows-x64.zip
+            builder-artifact/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
       - name: Stage the headless test binaries

@@ -25,8 +25,17 @@ fn server_list_actions_save_preferences_without_changing_selection_or_gameplay()
     use launcher::menu::server_list::{ServerGroup, ServerListAction};
     use {crate::menu::MenuRuntime, launcher::menu::MenuAction};
     let mut menu = MenuRuntime::new(true, 2, "Server list test".into());
+    menu.featured.push(launcher::menu::MenuServerCard {
+        name: "Catalog".into(),
+        address: "catalog.test".into(),
+        caption: String::new(),
+        image_path: String::new(),
+        icon: None,
+    });
     menu.feeds.select_saved(2);
     menu.settings_apply = false;
+    menu.activate(MenuAction::ToggleCatalogPin(menu.featured.len() - 1));
+    assert!(menu.settings_dirty);
     menu.activate(MenuAction::ServerList(ServerListAction::Toggle(
         ServerGroup::Featured,
     )));
@@ -41,6 +50,7 @@ fn server_list_actions_save_preferences_without_changing_selection_or_gameplay()
     assert!(!menu.settings_dirty);
     menu.flush_user_settings().unwrap();
     let saved = SettingsOptions::load(&menu.config_path.with_file_name(SETTINGS_FILE));
+    assert!(saved.server_list().catalog_pinned("catalog.test"));
     assert!(saved.server_list().collapsed(ServerGroup::Featured));
     assert_eq!(
         saved.server_list().order(),
@@ -467,4 +477,38 @@ fn exit_message_flushes_edits_before_the_menu_is_dropped() {
     assert_eq!(SettingsOptions::load(&path).value(SettingId::Gamma), 80);
     drop(app);
     std::fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn launcher_imports_legacy_pins_once_without_touching_the_old_file() {
+    let layout = launcher::test_support::scratch("legacy-pins");
+    let path = layout.user_config_root.join(SETTINGS_FILE);
+    let legacy = path.with_added_extension("favorites.json");
+    std::fs::create_dir_all(&layout.user_config_root).unwrap();
+    std::fs::write(&path, b"{}").unwrap();
+    let original = br#"["gamma"]"#;
+    std::fs::write(&legacy, original).unwrap();
+    assert!(!SettingsOptions::load(&path).favorite(SettingId::Gamma));
+    let open = || {
+        let skin = crate::player_skin::LocalPlayerSkin::generated_default("Favorites");
+        crate::menu::MenuRuntime::new_with_layout(
+            true,
+            Some(2),
+            "Favorites".into(),
+            layout.clone(),
+            skin,
+        )
+    };
+    let mut menu = open();
+    assert!(menu.settings_snapshot().0.favorite(SettingId::Gamma));
+    menu.activate(launcher::menu::MenuAction::Navigate(
+        launcher::menu::MenuScreen::Settings,
+    ));
+    menu.activate(launcher::menu::MenuAction::SettingsFavorite(
+        SettingId::Gamma,
+    ));
+    menu.sync_user_settings(None);
+    menu.flush_user_settings().unwrap();
+    assert!(!open().settings_snapshot().0.favorite(SettingId::Gamma));
+    assert_eq!(std::fs::read(&legacy).unwrap(), original);
 }

@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use super::super::super::UiPresentationRuntime;
-use launcher::menu::settings_options::{SETTINGS_OPTIONS, SettingsGroup};
+use launcher::menu::settings_options::{SETTINGS_OPTIONS, SettingsGroup, layout::VideoTab};
 use launcher::menu::{MenuAction, MenuView};
 use oreui::test_support::{centre, option_index, settings_view};
 use ui::UiPoint;
@@ -35,11 +35,15 @@ fn native_video_settings_exposes_animation_choices_and_hud_toggles() {
         ] {
             Arc::make_mut(&mut view.settings_options).set(index(option.name), value);
         }
+        view.settings.video_tab = VideoTab::Camera;
         present(&mut presentation, &view, [1280.0, 720.0]);
         let actions: Vec<_> = presentation.visible_menu_actions().collect();
         for choice in ANIMATIONS_OPTION.min..=ANIMATIONS_OPTION.max {
             assert!(actions.contains(&MenuAction::SettingsOption(animation as u16, choice)));
         }
+        view.settings.video_tab = VideoTab::Hud;
+        present(&mut presentation, &view, [1280.0, 720.0]);
+        let actions: Vec<_> = presentation.visible_menu_actions().collect();
         for option in [
             THIRD_PERSON_CROSSHAIR_OPTION,
             INVERT_CROSSHAIR_OPTION,
@@ -216,7 +220,7 @@ fn command_macro_focus_reveals_the_entire_validation_error() {
                 })
                 .unwrap();
             assert!(presentation.scroll_menu(centre(field), 1000.0, false));
-            presentation.menu_seconds += 0.2;
+            presentation.set_menu_seconds(presentation.menu_seconds() + 0.2);
             present(&mut presentation, &view, size);
             assert!(
                 presentation
@@ -245,7 +249,7 @@ fn settings_focus_returns_from_header_and_reveals_the_same_body_control() {
     view.focused_action = Some(MenuAction::AddBack);
     present(&mut presentation, &view, size);
     assert!(presentation.scroll_menu(centre(bounds), 1000.0, false));
-    presentation.menu_seconds += 0.2;
+    presentation.set_menu_seconds(presentation.menu_seconds() + 0.2);
     present(&mut presentation, &view, size);
     assert!(
         presentation
@@ -277,7 +281,7 @@ fn settings_header_focus_preserves_a_manually_scrolled_narrow_sidebar() {
         })
         .expect("the sidebar must accept scrolling");
     assert!(presentation.scroll_menu(centre(bounds), -1000.0, false));
-    presentation.menu_seconds += 0.2;
+    presentation.set_menu_seconds(presentation.menu_seconds() + 0.2);
     present(&mut presentation, &view, size);
     let offsets = presentation.menu_scrolls.offsets().clone();
     assert!(offsets.values().any(|offset| *offset > 0.0));
@@ -330,7 +334,7 @@ fn selecting_a_category_keeps_the_sidebar_where_it_was_scrolled() {
         })
         .expect("the sidebar must accept scrolling");
     assert!(presentation.scroll_menu(centre(row), -3.0, false));
-    presentation.menu_seconds += 0.2;
+    presentation.set_menu_seconds(presentation.menu_seconds() + 0.2);
     present_menu(&mut presentation, &view, size);
     let scrolled = presentation.menu_scrolls.offsets()[oreui::SETTINGS_SIDEBAR_SCROLL_KEY];
     assert!(scrolled > 0.0, "the regression needs a scrolled sidebar");
@@ -360,6 +364,7 @@ fn selecting_a_category_keeps_the_sidebar_where_it_was_scrolled() {
 fn settings_picker_close_focus_preserves_the_scrolled_choice_list() {
     let mut presentation = UiPresentationRuntime::new(fixture_font()).unwrap();
     let mut view = settings_view("video_forced_index");
+    view.settings.video_tab = VideoTab::Camera;
     let index = option_index("motion_blur");
     let option = &SETTINGS_OPTIONS[index];
     view.settings.dropdown = Some(index as u16);
@@ -479,7 +484,7 @@ fn settings_search_resets_result_scrolling_on_each_query_change() {
         .unwrap();
     assert!(field.max().y() <= result.min().y());
     assert!(presentation.scroll_menu(centre(result), -1000.0, false));
-    presentation.menu_seconds += 0.2;
+    presentation.set_menu_seconds(presentation.menu_seconds() + 0.2);
     presentation.menu_scrolls.clear_areas();
     present(&mut presentation, &view, size);
     assert!(

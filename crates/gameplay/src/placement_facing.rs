@@ -291,7 +291,7 @@ mod tests {
         let collisions = crate::movement::PhysicsCollisionRegistries::from_assets(
             breg,
             &records,
-            include_bytes!("../../assets/data/block-physics-v2225.bin"),
+            include_bytes!("../../assets/data/block-physics-v2259.bin"),
             protocol,
         )
         .unwrap();

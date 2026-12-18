@@ -3,7 +3,7 @@
 use crate::ui_runtime::{UiRuntime, presentation::UiPresentationRuntime};
 use assets::{
     HudTexture, HudTextureRole, RuntimeFontCatalog, RuntimeHudCatalog, RuntimeUiAssets,
-    UiAtlasPage, UiFile, encode_hud_catalog, encode_ui_catalog,
+    UiAtlasPage, UiFile, UiTexturePlacement, encode_hud_catalog, encode_ui_catalog,
 };
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
@@ -60,6 +60,10 @@ const SERVER_FORM: &str = r##"{
 
 /// Builds a minimal in-memory server-form carrier.
 pub fn mini_carrier() -> Arc<RuntimeUiAssets> {
+    mini_carrier_with_textures(&[])
+}
+
+pub(crate) fn mini_carrier_with_textures(textures: &[UiTexturePlacement]) -> Arc<RuntimeUiAssets> {
     let files = [
         ("ui/_global_variables.json", "{}"),
         (
@@ -77,7 +81,7 @@ pub fn mini_carrier() -> Arc<RuntimeUiAssets> {
         height: 4,
         rgba8: vec![255; 64].into(),
     };
-    let bytes = encode_ui_catalog([1; 32], &[page], &[], &[], &files).unwrap();
+    let bytes = encode_ui_catalog([1; 32], &[page], textures, &[], &files).unwrap();
     Arc::new(RuntimeUiAssets::decode(&bytes).unwrap())
 }
 
@@ -85,6 +89,25 @@ pub fn mini_carrier() -> Arc<RuntimeUiAssets> {
 pub fn mini_engine_presentation() -> UiPresentationRuntime {
     let mut presentation = UiPresentationRuntime::new(fixture_font()).unwrap();
     presentation.enable_json_ui_inline(mini_carrier()).unwrap();
+    presentation
+}
+
+/// Supplies a HUD scene while retaining the deterministic in-memory carrier.
+pub fn mini_hud_presentation() -> UiPresentationRuntime {
+    let mut presentation = mini_engine_presentation();
+    presentation.set_server_ui_pack(&crate::ui_runtime::presentation::ServerUiPack {
+        ui_layers: vec![vec![
+            (
+                "ui/_ui_defs.json".into(),
+                br#"{"ui_defs":["ui/hud_screen.json"]}"#.to_vec(),
+            ),
+            (
+                "ui/hud_screen.json".into(),
+                br#"{"namespace":"hud","hud_screen":{"type":"screen","controls":[]}}"#.to_vec(),
+            ),
+        ]],
+        ..Default::default()
+    });
     presentation
 }
 

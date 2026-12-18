@@ -1,7 +1,7 @@
 # Pinned window dependency
 
 Source: https://github.com/cinnabar-mc/winit at
-`b1e59b0d5a63628cd4946575765a6c35d53d90df` (0.30.13).
+`06434978ab6110d74c8308c17b548aa49765f388` (0.30.13).
 The upstream LICENSE is retained. Mobile and other Cinnabar patches are preserved.
 
 Local change: Windows MonitorHandle tolerates GetMonitorInfo failure in name,

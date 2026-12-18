@@ -2,7 +2,7 @@
 
 use std::{collections::HashMap, sync::OnceLock};
 
-const SOURCE: &str = include_str!("../../data/block-item-routes-v2225.json");
+const SOURCE: &str = include_str!("../../data/block-item-routes-v2259.json");
 
 #[derive(serde::Deserialize)]
 struct Table {

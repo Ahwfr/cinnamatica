@@ -3,15 +3,15 @@ use std::{
     sync::Arc,
 };
 
-use bedrock_protocol_1_26_60::enums::{
+use bedrock_protocol_1_26_70::enums::{
     AnimateAction as AnimatePacketAction, ItemVersion as ItemDataItemVersion,
 };
-use bedrock_protocol_1_26_60::packets::{
+use bedrock_protocol_1_26_70::packets::{
     Animate as AnimatePacket, AnimateEntity as AnimateEntityPacket,
     ItemRegistry as ItemRegistryPacket, MobEquipment as MobEquipmentPacket,
 };
-use bedrock_protocol_1_26_60::types::ActorRuntimeID;
-use bedrock_protocol_1_26_60::wire;
+use bedrock_protocol_1_26_70::types::ActorRuntimeID;
+use bedrock_protocol_1_26_70::wire;
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
@@ -66,6 +66,7 @@ pub use seed::ItemSeed;
 pub use shield::item_shield_pattern;
 pub use shooter::ItemShooter;
 pub use user_data::{ItemBlockList, item_block_list, item_user_data_equal};
+pub(crate) use user_data::{item_user_data_complete, item_user_data_identity};
 
 /// The single item shape 1.26.40 puts on the wire.
 ///
@@ -75,16 +76,16 @@ pub use user_data::{ItemBlockList, item_block_list, item_user_data_equal};
 /// descriptor whose trailing user data is an opaque length-prefixed buffer, so
 /// the shield ID is no longer needed to decode an item.
 type ItemStackDescriptor =
-    bedrock_protocol_1_26_60::types::NetworkItemStackDescriptorSerializedData;
+    bedrock_protocol_1_26_70::types::NetworkItemStackDescriptorSerializedData;
 
 /// Number of hotbar slots on the vanilla survival hotbar.
 pub const HOTBAR_SLOT_COUNT: u8 = 9;
 
 /// Packs a held-use particle event from the negotiated item ID and signed auxiliary value.
 pub fn item_use_progress_packet(runtime_id: u64, item_id: i16, auxiliary: i16) -> crate::Packet {
-    crate::Packet::new(bedrock_protocol_1_26_60::packets::ActorEvent {
+    crate::Packet::new(bedrock_protocol_1_26_70::packets::ActorEvent {
         target_runtime_id: ActorRuntimeID(runtime_id),
-        event_id: bedrock_protocol_1_26_60::enums::ActorEventType::Feed,
+        event_id: bedrock_protocol_1_26_70::enums::ActorEventType::Feed,
         data: wire::ZigZag32((i32::from(item_id as u16) << 16) | i32::from(auxiliary)),
         fire_at_position: None,
     })
@@ -731,15 +732,23 @@ pub(crate) fn normalize_item_registry(
             ItemDataItemVersion::None => ItemRegistryVersion::None,
             ItemDataItemVersion::Unknown(value) => ItemRegistryVersion::Unknown(value),
         };
-        let canonical_empty_component_data =
-            component_bytes == registry_properties::CANONICAL_EMPTY_COMPONENT_DATA;
+        let identifier: Arc<str> = Arc::from(item.item_name.to_string_lossy());
+        let canonical_empty_component_data = component_bytes
+            == registry_properties::CANONICAL_EMPTY_COMPONENT_DATA
+            || (!item.is_component_based
+                && version == ItemRegistryVersion::None
+                && registry_properties::is_named_empty_compound(
+                    &component_bytes,
+                    item.item_name.as_bytes(),
+                )
+                && crate::vanilla_item_capacity(&identifier, 0).is_some());
         let negotiated_max_stack_size = if matches!(version, ItemRegistryVersion::Unknown(_)) {
             None
         } else {
             registry_properties::negotiated_max_stack_size(&component_bytes)
         };
         let entry = ItemRegistryEntry {
-            identifier: Arc::from(item.item_name.to_string_lossy()),
+            identifier,
             network_id,
             component_based: item.is_component_based,
             version,

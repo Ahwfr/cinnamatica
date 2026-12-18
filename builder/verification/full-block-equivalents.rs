@@ -11,13 +11,13 @@ fn main() {
     )
     .unwrap();
     let runtime = assets::RuntimeAssets::decode(
-        &std::fs::read(prepared.join("vanilla-v2225.mcbea")).unwrap(),
+        &std::fs::read(prepared.join("vanilla-v2259.mcbea")).unwrap(),
     )
     .unwrap();
     let collisions = gameplay::movement::PhysicsCollisionRegistries::from_assets(
         assets::pinned_block_registry_bytes(),
         &records,
-        &std::fs::read(prepared.join("block-physics-v2225.bin")).unwrap(),
+        &std::fs::read(prepared.join("block-physics-v2259.bin")).unwrap(),
         assets::active_content_registry_protocol(),
     )
     .unwrap();

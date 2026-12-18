@@ -8,6 +8,7 @@ mod output_lifecycle;
 mod placement;
 mod presentation;
 mod recovery;
+mod server_policy;
 mod suspension;
 mod transaction;
 use transaction::{commit, commit_event, commit_frame_outputs};
@@ -127,6 +128,7 @@ pub(crate) struct State {
     presentation_epoch: Option<u64>,
     pub(crate) asset_files: std::collections::BTreeMap<String, Vec<u8>>,
     declared: Declared,
+    server_policy: Arc<crate::ServerPolicy>,
     layout: Option<HostLayout>,
     session: Arc<SessionData>,
     screens: ModScreens,
@@ -184,6 +186,7 @@ impl State {
             presentation_epoch: None,
             asset_files: Default::default(),
             declared,
+            server_policy: Arc::default(),
             layout: None,
             session: Arc::default(),
             screens: ModScreens::default(),
@@ -340,6 +343,8 @@ enum InstanceStatus {
     Recovering,
     Cancelled,
     Revoked,
+    /// Stopped by the connected server's policy; the only stop that a later policy reverses.
+    ServerDisabled,
     Quarantined,
 }
 
@@ -664,7 +669,7 @@ impl Instance {
 
     /// Revokes a running guest without reclassifying an existing trap as recoverable.
     pub(super) fn revoke(&mut self) {
-        if self.is_active() {
+        if self.is_active() || self.is_server_disabled() {
             self.quarantine();
             self.status = InstanceStatus::Revoked;
         }

@@ -16,6 +16,7 @@ use sctk::reexports::csd_frame::{
     DecorationsFrame, FrameAction, FrameClick, ResizeEdge, WindowState as XdgWindowState,
 };
 use sctk::reexports::protocols::wp::fractional_scale::v1::client::wp_fractional_scale_v1::WpFractionalScaleV1;
+use sctk::reexports::protocols::wp::pointer_warp::v1::client::wp_pointer_warp_v1::WpPointerWarpV1;
 use sctk::reexports::protocols::wp::text_input::zv3::client::zwp_text_input_v3::ZwpTextInputV3;
 use sctk::reexports::protocols::wp::viewporter::client::wp_viewport::WpViewport;
 use sctk::reexports::protocols::xdg::shell::client::xdg_toplevel::ResizeEdge as XdgResizeEdge;
@@ -76,6 +77,9 @@ pub struct WindowState {
 
     /// Pointer constraints to lock/confine pointer.
     pub pointer_constraints: Option<Arc<PointerConstraintsState>>,
+
+    /// Pointer warp to move a pointer that no constraint holds.
+    pointer_warp: Option<WpPointerWarpV1>,
 
     /// Queue handle.
     pub queue_handle: QueueHandle<WinitState>,
@@ -205,6 +209,7 @@ impl WindowState {
             min_inner_size: MIN_WINDOW_SIZE,
             resize_increments: None,
             pointer_constraints,
+            pointer_warp: winit_state.pointer_warp.clone(),
             pointers: Default::default(),
             queue_handle: queue_handle.clone(),
             resizable: true,
@@ -942,20 +947,43 @@ impl WindowState {
 
     /// Set the position of the cursor.
     pub fn set_cursor_position(&self, position: LogicalPosition<f64>) -> Result<(), ExternalError> {
-        if self.pointer_constraints.is_none() {
-            return Err(ExternalError::NotSupported(NotSupportedError::new()));
+        match self.cursor_grab_mode.current_grab_mode {
+            CursorGrabMode::Locked => self.apply_on_pointer(|_, data| {
+                data.set_locked_cursor_position(position.x, position.y);
+            }),
+            CursorGrabMode::None => {
+                let mut warped = false;
+                self.apply_on_pointer(|pointer, data| {
+                    if let Some(pointer_warp) = &self.pointer_warp {
+                        pointer_warp.warp_pointer(
+                            self.window.wl_surface(),
+                            pointer.pointer(),
+                            position.x,
+                            position.y,
+                            data.latest_enter_serial(),
+                        );
+                        warped = true;
+                    }
+                    if let Some(pointer_constraints) = &self.pointer_constraints {
+                        data.hint_free_pointer(
+                            pointer_constraints,
+                            self.window.wl_surface(),
+                            pointer.pointer(),
+                            &self.queue_handle,
+                            position,
+                        );
+                    }
+                });
+                if !warped {
+                    return Err(ExternalError::NotSupported(NotSupportedError::new()));
+                }
+            },
+            CursorGrabMode::Confined => {
+                return Err(ExternalError::Os(os_error!(crate::platform_impl::OsError::Misc(
+                    "cursor position cannot be set for a confined cursor."
+                ))));
+            },
         }
-
-        // Position can be set only for locked cursor.
-        if self.cursor_grab_mode.current_grab_mode != CursorGrabMode::Locked {
-            return Err(ExternalError::Os(os_error!(crate::platform_impl::OsError::Misc(
-                "cursor position can be set only for locked cursor."
-            ))));
-        }
-
-        self.apply_on_pointer(|_, data| {
-            data.set_locked_cursor_position(position.x, position.y);
-        });
 
         Ok(())
     }

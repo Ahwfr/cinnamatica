@@ -70,14 +70,14 @@ fn main() {
     )
     .unwrap();
     let a = assets::RuntimeAssets::decode(
-        &std::fs::read("outputs/Latest/Play/profile/data/assets/compiled/vanilla-v2225.mcbea")
+        &std::fs::read("outputs/Latest/Play/profile/data/assets/compiled/vanilla-v2259.mcbea")
             .unwrap(),
     )
     .unwrap();
     let collisions = gameplay::movement::PhysicsCollisionRegistries::from_assets(
         assets::pinned_block_registry_bytes(),
         &records,
-        &std::fs::read("outputs/Latest/Play/profile/data/assets/compiled/block-physics-v2225.bin")
+        &std::fs::read("outputs/Latest/Play/profile/data/assets/compiled/block-physics-v2259.bin")
             .unwrap(),
         assets::active_content_registry_protocol(),
     )
